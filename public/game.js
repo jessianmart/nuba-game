@@ -908,6 +908,8 @@ let mouseDown = false;
 // trocava pela imagem real. A GPU recebia o 1x1 e o segundo `needsUpdate` nao
 // reenviava (textura ficava preta em todas as malhas sem .webp). Agora a Texture
 // nasce vazia e recebe a imagem UMA vez, quando o <img> termina de carregar.
+const TEX_V = 14; // cache-bust das texturas de cenario (sobe junto com o bake)
+
 function loadTex(url) {
   if (!url) return null;
   if (textureCache.has(url)) return textureCache.get(url);
@@ -920,21 +922,23 @@ function loadTex(url) {
   // em camera baixa/rasante. Custo zero (1 sample extra por texel no driver).
   try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
   t.userData.__url = url; // PV-B.3: permite liberar a textura ao trocar de arena
-  const webp = url.replace(/\.png$/i, '.webp');
+  const q = `?v=${TEX_V}`;
+  const webp = url.replace(/\.png$/i, '.webp') + q;
+  const png = url + q;
   const img = new Image();
   img.crossOrigin = 'anonymous';
   let triedWebp = false;
   img.onload = () => { t.image = img; t.needsUpdate = true; };
   img.onerror = () => {
-    if (!triedWebp && webp !== url) {
+    if (!triedWebp && webp !== png) {
       triedWebp = true;
-      img.src = url; // fallback para o PNG original
+      img.src = png; // fallback para o PNG original
       return;
     }
     // sem arquivo: mantem a textura sem imagem (three usa branco) em vez de preto
     console.warn('[tex] falhou', url);
   };
-  if (webp !== url) { triedWebp = false; img.src = webp; } else { img.src = url; }
+  img.src = webp;
   textureCache.set(url, t);
   return t;
 }
@@ -2152,7 +2156,7 @@ async function applyArena(arenaId, opts = {}) {
   const mapAsset = (entry.mapMobile && window.__DEVICE && window.__DEVICE.isMobile) ? entry.mapMobile : entry.map;
   if (mapAsset) {
     try {
-      const res = await fetch(`assets/${mapAsset}?v=13`).then(r => r.json());
+      const res = await fetch(`assets/${mapAsset}?v=14`).then(r => r.json());
       if (res && res.meshes) {
         // PV3.2: telemetria de qual variante entrou (full vs .mobile.json)
         window.__ARENA_LOADED = { asset: String(mapAsset), meshes: res.meshes.length,

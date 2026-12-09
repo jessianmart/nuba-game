@@ -57,11 +57,11 @@
     "maxZ": 235
    },
    "lighting": {
-    "ambient": "0xffffff",
-    "ambientIntensity": 0.4,
+    "ambient": "0xfff6ea",
+    "ambientIntensity": 0.25,
     "directional": "0xfff6e8",
-    "dirIntensity": 1.7,
-    "hemiIntensity": 1.4
+    "dirIntensity": 1.5,
+    "hemiIntensity": 0.9
    },
    "built": true,
    "map": "stage/arena/sa00z.json",
@@ -72,7 +72,7 @@
    "apkSource": "assets/data/sim/stage2.awb -> sa00a..sa00w lod2 (MAPKonohaAct)",
    "sky": "0x4fb4e4",
    "fogColor": "0x9fd4ec",
-   "fogDensity": 0.0014
+   "fogDensity": 0.0017
   },
   {
    "id": "sd03b",

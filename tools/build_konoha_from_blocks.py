@@ -36,7 +36,7 @@ from tools.extract_moba_assets import (  # noqa: E402
 )
 from tools.fix_stage_and_textures import decode_ntp3_etc2_clean  # noqa: E402
 from tools.build_arena import (  # noqa: E402
-    STAGE_SCALE, collect_materials, sanitize, should_drop_mesh, should_drop_texture,
+    STAGE_SCALE, sanitize, should_drop_mesh, should_drop_texture,
 )
 
 BLOCKS = "abcdefghijklmnopqrstuvw"
@@ -50,6 +50,48 @@ GROUND_Y_CM = 600.0
 
 EXTRA_DROP = ("mask", "shadow", "normal", "height", "spec", "lightmap",
               "sky_cube", "indoor_cube", "window_sky")
+
+
+def collect_materials(chunks, smaps, sci, stypes, snames, tex_chunks, stage_id=""):
+    """Resolve cada material para a textura de COR do APK.
+
+    O `build_arena` pega o primeiro candidato, mas na vila os materiais de LOD
+    (`sa00llodtex00_l2`) referenciam DOIS mapas: o atlas global do bloco e o
+    atlas LOD do proprio bloco (`sa00{l}lodtex00`). O primeiro e o "kit"
+    compartilhado; o segundo e o atlas em que as ilhas de UV dessa malha estao
+    de fato desenhadas. Pegar o primeiro deixava casas inteiras amostrando areas
+    vazias (brancas) do atlas errado. Aqui preferimos o candidato cujo nome
+    compartilha o maior prefixo com o nome do material (ex.: sa00llodtex00_l2 ->
+    sa00llodtex00; sa00zflo008_a2 -> sa00zflo008) e caimos no primeiro em empate.
+    """
+    mat_to_tex = {}
+    for tname, ch_name, cmap_idx, payload, pbase in chunks:
+        if tname != "nuccChunkMaterial":
+            continue
+        n = len(payload) // 4
+        if not n:
+            continue
+        u32s = struct.unpack(f">{n}I", payload[: n * 4])
+        cands = []
+        for u in u32s:
+            gi = pbase + u
+            if 0 <= gi < len(sci):
+                si = sci[gi]
+                if si < len(smaps):
+                    ti, pi, ni = smaps[si]
+                    if ti < len(stypes) and stypes[ti] == "nuccChunkTexture":
+                        cand = snames[ni]
+                        if cand in tex_chunks and not should_drop_texture(cand):
+                            cands.append(cand)
+        if not cands:
+            continue
+        if len(cands) > 1:
+            low = ch_name.lower()
+            best = max(cands, key=lambda c: len(os.path.commonprefix([low, c.lower()])))
+            if len(os.path.commonprefix([low, best.lower()])) > len(os.path.commonprefix([low, cands[0].lower()])):
+                cands = [best] + [c for c in cands if c != best]
+        mat_to_tex[(pbase, cmap_idx)] = tex_chunks[cands[0]]
+    return mat_to_tex
 
 
 def load_stage2():
@@ -220,7 +262,7 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
             payload = tex_payload[ch_name]
             pos = payload.find(b"NTP3")
             low = ch_name.lower()
-            dim = 512  # teto de 512px: parede de casa em LOD2 fica legivel sem inflar o download
+            dim = 1024  # teto de 1024px: sao as texturas nativas do stage (flo/obj ate 2048); a 512 o chao da vila ficava lavado
             try:
                 w, h, rgba, _ = decode_ntp3_etc2_clean(payload, pos + 16, max_dim=dim)
             except Exception as exc:
@@ -239,7 +281,8 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
     minx = miny = minz = float("inf")
     maxx = maxy = maxz = float("-inf")
 
-    def emit(chunks, smaps, sci, stypes, snames, tag, y_offset_cm, mesh_filter=None):
+    def emit(chunks, smaps, sci, stypes, snames, tag, y_offset_cm, mesh_filter=None,
+             min_top_cm=None):
         nonlocal minx, miny, minz, maxx, maxy, maxz
         coord_map = {}
         coord_by_name = {}
@@ -286,6 +329,11 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
                 pos = sm["positions"]
                 for i in range(0, len(pos), 3):
                     pos[i + 1] += y_offset_cm
+                # Cenário distante: descarta o que fica abaixo do chão (decalques
+                # de sombra e o leito do rio do "vista"), que só geraria z-fight.
+                if min_top_cm is not None and max(pos[1::3]) < min_top_cm:
+                    continue
+                for i in range(0, len(pos), 3):
                     x, y, zc = pos[i], pos[i + 1], pos[i + 2]
                     minx, maxx = min(minx, x), max(maxx, x)
                     miny, maxy = min(miny, y), max(maxy, y)
@@ -299,6 +347,10 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
     for ch, parsed in block_sources:
         emit(*parsed, tag=ch, y_offset_cm=-GROUND_Y_CM)
 
+    # Limites/colisao usam SO os blocos jogaveis; o cenario da vista e decorativo.
+    block_mesh_count = len(meshes)
+    block_bounds = (minx, miny, minz, maxx, maxy, maxz)
+
     # Backdrop: montanha Hokage / arvores gigantes / rio do sa00z. E a mesma
     # malha da "vista", mas alinhada ao chao dos blocos (offset de 600 cm).
     if with_backdrop:
@@ -309,7 +361,8 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
                 continue
             emit(chunks, smaps, sci, stypes, snames, tag=f"{tag}:backdrop",
                  y_offset_cm=-GROUND_Y_CM,
-                 mesh_filter=lambda n: any(k in n.lower() for k in backdrop_re))
+                 mesh_filter=lambda n: any(k in n.lower() for k in backdrop_re),
+                 min_top_cm=0.0)
 
     verts = sum(len(m["positions"]) // 3 for m in meshes)
     tris = sum(len(m["indices"]) // 3 for m in meshes)
@@ -318,8 +371,8 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
         return round(v * STAGE_SCALE, 3)
 
     bounds = {
-        "min": [s(minx), s(miny), s(minz)],
-        "max": [s(maxx), s(maxy), s(maxz)],
+        "min": [s(block_bounds[0]), s(block_bounds[1]), s(block_bounds[2])],
+        "max": [s(block_bounds[3]), s(block_bounds[4]), s(block_bounds[5])],
     }
     bounds["halfExtent"] = round(max(abs(bounds["min"][0]), abs(bounds["max"][0]),
                                      abs(bounds["min"][2]), abs(bounds["max"][2])), 2)
@@ -335,7 +388,7 @@ def build(lod="2", blocks=BLOCKS, write_textures=True, out_json=OUT_JSON,
         "tris": tris,
         "bounds": bounds,
         "radius": radius,
-        "occluders": bake_occluders(meshes),
+        "occluders": bake_occluders(meshes[:block_mesh_count]),
         "meshes": meshes,
     }
     os.makedirs(os.path.dirname(out_json), exist_ok=True)

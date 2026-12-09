@@ -278,12 +278,30 @@ global do `sa00z.xfbin` (`sa00zflo001`, `sa00zobj100`…) e os props vêm de
 
 1. lê o atlas de `sa00z` + `sa00x` + `sa01x` + dos 23 blocos;
 2. decodifica as 173 texturas referenciadas para `public/assets/stage/arena/konoha/`
-   (512 px no teto — piso de LOD2 fica legível sem inflar o download);
-3. decodifica os blocos (LOD2 por padrão: 61.495 tris / 6.6 MB de JSON);
+   (teto de 1024 px: as texturas nativas do stage são 1024/2048, e a 512 o piso e
+   as fachadas ficavam lavados). Cada PNG tem um `.webp` gerado por
+   `tools/convert_webp.py` (escada adaptativa com QA de delta) — juntos, ~5,6 MB;
+3. decodifica os blocos (LOD2 por padrão: 61.495 tris) e o cenário da vista;
 4. baixa o piso central (y = 600 cm) para y = 0 e grava `sa00z.json`;
 5. assa um **grid de oclusão** de 2 m (`occluders` no JSON, bitset base64) com os
    triângulos acima de 4 m — a câmera em 3ª pessoa não tem colisão no engine e
    entrava dentro das casas.
+
+**Resolução de material.** Os materiais de LOD (`sa00llodtex00_l2`) referenciam
+dois mapas: o atlas global do bloco e o atlas LOD daquele bloco. Pegar o primeiro
+(o que o `build_arena` genérico faz) fazia malhas inteiras amostrarem as áreas
+vazias (brancas) do atlas errado — casas viravam paredes brancas. O
+`collect_materials` local prefere o candidato com maior prefixo em comum com o
+nome do material (`sa00llodtex00_l2 → sa00llodtex00`, `sa00zflo008_a2 →
+sa00zflo008`), que é o atlas em que as ilhas de UV daquela malha estão desenhadas.
+
+**Cenário (vista).** Os 177 submeshes visíveis do `sa00z.xfbin` (Hokage Rock,
+árvores gigantes, matte painting do fundo) entram no JSON como cenário decorativo:
+dão o cartão-postal da vila visto do sul. Eles **não** entram no grid de oclusão
+nem nos limites — `block_mesh_count` separa os 23 blocos jogáveis do backdrop, e o
+bake/`bounds` usam só os blocos. Malhas do backdrop abaixo do chão (decalques de
+sombra e o leito do rio) são descartadas para não gerar z-fight.
+
 
 No runtime, `game.js` usa o mesmo grid para duas coisas: puxar a câmera para
 frente da parede (`cameraOcclusionScale`) e **colidir os corpos**
@@ -293,13 +311,17 @@ Knockback e launch aéreo também passam pela colisão.
 
 `tools/build_br_layout_konoha.py` rasteriza os telhados do mapa real e escolhe:
 
-- `zoneCenter` — maior praça livre fora do estádio (hoje `(0, 120)`, ruas ao sul);
+- `zoneCenter` — maior praça livre fora do estádio (hoje `(0, 160)`, ruas ao sul);
 - `spawnRing` — 10 pontos com folga de 2,5 m e corredor livre de 16 m atrás
   (a câmera nasce atrás do jogador);
 - `chests` — 12 baús espalhados em raios alternados.
 
 Saída: `public/assets/data/br_vila_layout.json`. `--probe` lista os discos livres
 e `--debug` grava `tools/br_layout_debug.png` com a planta e os pontos.
+
+Céu e atmosfera da vila vêm do próprio APK: o topo da textura de céu do stage
+(`sa00zsky001`) é `#4fb4e4` e o horizonte `#9fd4ec`; o `arenas.json` guarda
+`sky`, `fogColor` e `fogDensity` (0,0017) por arena, aplicados em `applyArena`.
 
 O grid do `sa00z` também vale para a variante mobile (não existe mais
 `sa00z.mobile.json`): o LOD2 é o mesmo arquivo nos dois casos.
