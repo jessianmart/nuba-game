@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 """W-SKL: extrai as COREOGRAFIAS FK completas das skills do APK/Storm.
 
-Por heroi: clip limpo (sem concatenacao de segs) e completo (sem truncagem):
-  jutsu  <- {cid}cha10 (skl1)  [skill 1 / Q]
-  jutsu2 <- {cid}cha20 (skl2)  [skill 2 / W]
-  ult    <- {cid}cha14 (skl1)  [skill 3 / ult cinematografico] (se existir)
+Por herói: sequência contínua completa de segmentos (startup, sprint/dash, hit, recovery)
+sem truncagem no windup:
+  jutsu  <- skl1 (e.g. cha10 + cha11 + cha12 + cha13)
+  jutsu2 <- skl2 (e.g. cha20 + cha21...)
+  ult    <- ougi cinematográfico completo do Storm
 
 Bind pose (Clump/Coords/parents) vem do {cid}bod1.xfbin no data.awb do APK;
-os Anm vem direto dos data_spc_{cid}skl{1,2}.xfbin do REPO (xfbin com sci/smaps
-proprios). Clips gravados com fps=60 — o game.js usa clip.fps || 24.
-Merge cirurgico em public/assets/data/animations.json (substitui jutsu/jutsu2/ult).
+os Anm vêm direto dos data_spc_{cid}skl{1,2,3}.xfbin do REPO (xfbin com sci/smaps
+próprios). Clips gravados com fps=60 — o game.js usa clip.fps || 24.
+Merge cirúrgico em public/assets/data/animations.json (substitui jutsu/jutsu2/ult).
 """
 import io as _io
 import json
@@ -20,25 +21,80 @@ import zipfile
 sys.path.insert(0, '.')
 from tools.apk_inspect import APK_PATH, parse_utf, decompress_crilayla
 from tools.extract_moba_assets import parse_nucc_chunks
-from tools.test_fk_anm_pose import parse_full_anm, evaluate_fk, quat_mul, quat_inv
+from tools.test_fk_anm_pose import parse_full_anm, evaluate_fk
 from tools.extract_all_storm_skills import (
     bake_fk_clip_to_threejs, nucc_vec_to_three, CANONICAL_SUFFIX, DATABOOK_HEIGHTS_CM, CM_TO_WORLD,
 )
 
 ANIM_JSON = 'public/assets/data/animations.json'
-# Ult por heroi quando {cid}cha14 nao existe: Anm pesado (cinematografico) dos skl do repo
-ULT_FALLBACK = {
-    '1roc': ('skl2', '1roccha24'),   # 614KB — ult do Rock Lee (Ura Renge)
-    '1gar': ('skl2', '1garcha24'),   # 148KB — ult do Gaara (Shukaku)
-    '1hnt': ('skl2', '1hntcha21'),   # 177KB — ult da Hinata (64 Palms)
-    '1tnd': ('skl2', '1tndcha24'),   # 117KB — ult da Tsunade (Creation Rebirth)
-    '1orc': ('skl1', '1orccha11'),   # 403KB c/ Camera — ult do Orochimaru (Yamata)
-}
 ROSTER = ['1nrt', '1ssk', '1skr', '1kks', '1roc', '1itc', '1gar', '1hnt', '1nej', '1jry', '1tnd', '1orc']
+
+SKILL_CHOREO_MAP = {
+    '1nrt': {
+        'jutsu': [('skl1', '1nrtcha10'), ('skl1', '1nrtcha11'), ('skl1', '1nrtcha12'), ('skl1', '1nrtcha13'), ('skl1', '1nrtcha15')],
+        'jutsu2': [('skl2', '1nrtcha20'), ('skl2', '1nrtcha24'), ('skl2', '1nrtcha25')],
+        'ult': [('skl1', '1nrtcha10'), ('skl1', '1nrtcha11'), ('skl1', '1nrtcha12'), ('skl1', '1nrtcha14'), ('skl1', '1nrtcha15')]
+    },
+    '1ssk': {
+        'jutsu': [('skl1', '1sskcha10')],
+        'jutsu2': [('skl2', '1sskcha20')],
+        'ult': [('skl3', '1sskcha30'), ('skl3', '1sskcha31'), ('skl3', '1sskcha32'), ('skl3', '1sskcha34'), ('skl3', '1sskcha37')]
+    },
+    '1skr': {
+        'jutsu': [('skl1', '1skrcha10'), ('skl1', '1skrcha11'), ('skl1', '1skrcha12'), ('skl1', '1skrcha13'), ('skl1', '1skrcha15')],
+        'jutsu2': [('skl2', '1skrcha20')],
+        'ult': [('skl1', '1skrcha10'), ('skl1', '1skrcha11'), ('skl1', '1skrcha12'), ('skl1', '1skrcha14'), ('skl1', '1skrcha15')]
+    },
+    '1kks': {
+        'jutsu': [('skl1', '1kkscha10'), ('skl1', '1kkscha11'), ('skl1', '1kkscha12'), ('skl1', '1kkscha13'), ('skl1', '1kkscha15')],
+        'jutsu2': [('skl2', '1kkscha20')],
+        'ult': [('skl4', '1kkscha40'), ('skl4', '1kkscha42'), ('skl1', '1kkscha14')]
+    },
+    '1roc': {
+        'jutsu': [('skl1', '1roccha10')],
+        'jutsu2': [('skl2', '1roccha20'), ('skl2', '1roccha21'), ('skl2', '1roccha22'), ('skl2', '1roccha23'), ('skl2', '1roccha25')],
+        'ult': [('skl2', '1roccha20'), ('skl2', '1roccha21'), ('skl2', '1roccha22'), ('skl2', '1roccha24'), ('skl2', '1roccha25')]
+    },
+    '1itc': {
+        'jutsu': [('skl1', '1itccha10')],
+        'jutsu2': [('skl2', '1itccha20')],
+        'ult': [('skl2', '1itccha20'), ('skl1', '1itccha10')]
+    },
+    '1gar': {
+        'jutsu': [('skl1', '1garcha10')],
+        'jutsu2': [('skl2', '1garcha20'), ('skl2', '1garcha22')],
+        'ult': [('skl2', '1garcha20'), ('skl2', '1garcha22'), ('skl1', '1garcha10')]
+    },
+    '1hnt': {
+        'jutsu': [('skl1', '1hntcha10')],
+        'jutsu2': [('skl2', '1hntcha20'), ('skl2', '1hntcha21')],
+        'ult': [('skl1', '1hntcha10'), ('skl2', '1hntcha20'), ('skl2', '1hntcha21')]
+    },
+    '1nej': {
+        'jutsu': [('skl1', '1nejcha10'), ('skl1', '1nejcha11'), ('skl1', '1nejcha13'), ('skl1', '1nejcha14'), ('skl1', '1nejcha15')],
+        'jutsu2': [('skl2', '1nejcha20')],
+        'ult': [('skl1', '1nejcha10'), ('skl1', '1nejcha11'), ('skl1', '1nejcha13'), ('skl1', '1nejcha14'), ('skl1', '1nejcha15')]
+    },
+    '1jry': {
+        'jutsu': [('skl1', '1jrycha10'), ('skl1', '1jrycha11'), ('skl1', '1jrycha12'), ('skl1', '1jrycha13'), ('skl1', '1jrycha15')],
+        'jutsu2': [('skl2', '1jrycha20'), ('skl2', '1jrycha21'), ('skl2', '1jrycha22')],
+        'ult': [('skl1', '1jrycha10'), ('skl1', '1jrycha11'), ('skl1', '1jrycha12'), ('skl1', '1jrycha14'), ('skl1', '1jrycha15')]
+    },
+    '1tnd': {
+        'jutsu': [('skl1', '1tndcha10'), ('skl1', '1tndcha11'), ('skl1', '1tndcha12'), ('skl1', '1tndcha13')],
+        'jutsu2': [('skl2', '1tndcha20'), ('skl2', '1tndcha21'), ('skl2', '1tndcha22'), ('skl2', '1tndcha23'), ('skl2', '1tndcha25')],
+        'ult': [('skl2', '1tndcha20'), ('skl2', '1tndcha21'), ('skl2', '1tndcha22'), ('skl2', '1tndcha24'), ('skl2', '1tndcha25')]
+    },
+    '1orc': {
+        'jutsu': [('skl1', '1orccha10')],
+        'jutsu2': [('skl2', '1orccha20')],
+        'ult': [('skl1', '1orccha11')]
+    }
+}
 
 
 def load_anm_from_repo(cid, suffix, chunk_name):
-    """Decodifica um chunk Anm de um xfbin skl do repo. Retorna (nf, r_trks, p_trks) ou None."""
+    """Decodifica um chunk Anm de um xfbin skl do repo. Retorna (nf, lp, r_trks, p_trks) ou None."""
     path = f'public/assets/data/spc/data_spc_{cid}{suffix}.xfbin'
     try:
         raw = _io.open(path, 'rb').read()
@@ -63,6 +119,10 @@ def main():
             toc_map = {r['FileName'].lower(): r for r in toc}
 
             for cid in ROSTER:
+                skills_def = SKILL_CHOREO_MAP.get(cid)
+                if not skills_def:
+                    continue
+
                 # ---- bind pose do bod1 (APK) ----
                 rb = toc_map.get(f'{cid}bod1.xfbin')
                 if not rb:
@@ -96,31 +156,38 @@ def main():
                 raw_h_cm = max(120.0, head_y_cm - foot_y_cm)
                 world_scale = round(DATABOOK_HEIGHTS_CM.get(cid, 155.0) * CM_TO_WORLD, 3) / raw_h_cm
 
-                # ---- clips limpos dos skl do REPO ----
-                ult_src = ULT_FALLBACK.get(cid, ('skl1', f'{cid}cha14'))
-                PLAN = [('jutsu', 'skl1', f'{cid}cha10'), ('jutsu2', 'skl2', f'{cid}cha20'), ('ult', ult_src[0], ult_src[1])]
+                # ---- clips completos dos skl do REPO ----
                 hero = anims.setdefault(cid, {})
-                for clip_key, suffix, chunk_name in PLAN:
-                    r = load_anm_from_repo(cid, suffix, chunk_name)
-                    if not r:
-                        print(f'{cid}.{clip_key}: {chunk_name} ausente — mantem clip atual')
+                for clip_key, seg_specs in skills_def.items():
+                    segs = []
+                    total_nf = 0
+                    for suffix, chunk_name in seg_specs:
+                        r = load_anm_from_repo(cid, suffix, chunk_name)
+                        if not r:
+                            print(f'{cid}.{clip_key}: {chunk_name} ausente — mantem')
+                            continue
+                        nf, lp, r_trks, p_trks = r
+                        if nf < 2 or len(r_trks) < 12:
+                            print(f'{cid}.{clip_key}: {chunk_name} muito curto/sem tracks — pula')
+                            continue
+                        segs.append((nf, r_trks, p_trks))
+                        total_nf += nf
+
+                    if not segs or total_nf < 4:
+                        print(f'{cid}.{clip_key}: nenhum segmento valido')
                         continue
-                    nf, lp, r_trks, p_trks = r
-                    if nf < 4 or len(r_trks) < 12:
-                        print(f'{cid}.{clip_key}: {chunk_name} muito curto ({nf}f) — mantem')
-                        continue
-                    seg = (nf, r_trks, p_trks)
+
                     baked = bake_fk_clip_to_threejs(
                         coords, parents, bind_pos, bind_rot, cb_to_coord_idx,
-                        [seg], world_scale, foot_y_cm, loop=False, max_frames=max(nf, 120),
+                        segs, world_scale, foot_y_cm, loop=False, max_frames=total_nf,
                     )
-                    if baked['numFrames'] < 4:
+                    if not baked or baked.get('numFrames', 0) < 4:
                         continue
                     baked['fps'] = 60
-                    baked['name'] = f'{chunk_name}_full'
-                    baked['source'] = f'data_spc_{cid}{suffix}.xfbin'
+                    baked['name'] = f'{cid}_{clip_key}_full'
+                    baked['source'] = '+'.join(chunk_name for _, chunk_name in seg_specs)
                     hero[clip_key] = baked
-                    print(f'{cid}.{clip_key} <- {chunk_name}: {baked["numFrames"]} frames @60fps = {baked["numFrames"]/60:.2f}s')
+                    print(f'{cid}.{clip_key} <- {baked["source"]}: {baked["numFrames"]} frames @60fps = {baked["numFrames"]/60:.2f}s')
 
     with _io.open(ANIM_JSON, 'w', encoding='utf-8') as f:
         json.dump(anims, f, separators=(',', ':'), allow_nan=False)

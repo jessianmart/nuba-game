@@ -92,7 +92,7 @@ def bake_fk_clip_to_threejs(coords, parents, bind_pos, bind_rot, cb_to_coord_idx
 
         anm_p1_three = nucc_vec_to_three(anm_pos[p1_ci])
         dx = max(-18.0, min(18.0, anm_p1_three[0] - bind_p1_three[0])) * world_scale
-        raw_y_cm = max(12.0, min((bind_p1_three[1] - min_y_cm) + 38.0, anm_p1_three[1] - min_y_cm))
+        raw_y_cm = max(12.0, min((bind_p1_three[1] - min_y_cm) + 140.0, anm_p1_three[1] - min_y_cm))
         y_abs = raw_y_cm * world_scale
         dz = max(-22.0, min(22.0, anm_p1_three[2] - bind_p1_three[2])) * world_scale
         pelvis_pos_frames.append([round(dx, 3), round(y_abs, 3), round(dz, 3)])
@@ -505,14 +505,32 @@ def extract_vfx_and_models():
 
                     eff_meshes = []
                     eff_models = {}
+                    cmn_tex_lookup = skill_vfx_data.get("common", {}).get("textures", {})
                     for tname, ch_name, cmap, pay, pbase in chunks:
                         if tname == "nuccChunkModel" and b"NDP3" in pay and "shadow" not in ch_name.lower():
                             try:
                                 subs = decode_ndp3_mesh(pay, ch_name, is_character=False)
                                 vcount = sum(len(s["positions"]) // 3 for s in subs)
                                 if vcount > 0:
+                                    matched_tex = eff_texs.get(ch_name)
+                                    if not matched_tex:
+                                        base_stem = ch_name.rsplit("_", 1)[0]
+                                        matched_tex = eff_texs.get(base_stem)
+                                    if not matched_tex:
+                                        for tk in sorted(eff_texs.keys(), key=len, reverse=True):
+                                            if tk in ch_name or ch_name in tk:
+                                                matched_tex = eff_texs[tk]
+                                                break
+                                    if not matched_tex:
+                                        suffix = ch_name.split("eff1_")[-1] if "eff1_" in ch_name else ch_name
+                                        for ck, cv in cmn_tex_lookup.items():
+                                            if suffix in ck:
+                                                matched_tex = cv
+                                                break
+                                    if not matched_tex:
+                                        matched_tex = next(iter(eff_texs.values()), None)
                                     for sm in subs:
-                                        sm["texture"] = next(iter(eff_texs.values()), None)
+                                        sm["texture"] = matched_tex
                                         eff_meshes.append(sm)
                                     eff_models[ch_name] = subs
                             except Exception:
@@ -566,6 +584,14 @@ def extract_vfx_and_models():
                         # Gamayu Endan oil fire & spiky needle
                         if "1efc_fire03" in cmn_m: hero_vfx["models"]["toad_fire"] = cmn_m["1efc_fire03"]
                         if "1efc_chakra10a" in cmn_m: hero_vfx["models"]["chou_rasengan"] = cmn_m["1efc_chakra10a"]
+                    elif cid == "1tnd":
+                        # Tsutenkyaku ground shatter & Mitotic Regeneration chakra
+                        if "1efc_brk01_02" in cmn_m: hero_vfx["models"]["earth_shatter"] = cmn_m["1efc_brk01_02"]
+                        if "1efc_chakra01" in cmn_m: hero_vfx["models"]["byakugo_heal"] = cmn_m["1efc_chakra01"]
+                    elif cid == "1orc":
+                        # Kusanagi wind slash & Eight Branches smoke
+                        if "1efc_slash01" in cmn_m: hero_vfx["models"]["kusanagi_slash"] = cmn_m["1efc_slash01"]
+                        if "1efc_smk01" in cmn_m: hero_vfx["models"]["serpent_smoke"] = cmn_m["1efc_smk01"]
 
                 # If hero has no primary meshes yet, fall back to first assigned common model
                 if not hero_vfx["meshes"] and hero_vfx["models"]:

@@ -73,7 +73,7 @@ async def main():
             (() => {
               const p = window.units.find(u => u.isPlayer);
               let extr = 0;
-              p.mesh.parent.children.forEach(g => { if (g.type === 'Group' && g.scale.x < 0.5 && g.children.length) extr++; });
+              p.mesh.parent.children.forEach(g => { if (g.type === 'Group' && ((g.userData && g.userData.isExtractedVfx) || g.scale.x < 0.5) && g.children.length) extr++; });
               const b13 = p.mesh.userData.bones['13'];
               return { extr, q13: [b13.quaternion.x, b13.quaternion.y, b13.quaternion.z, b13.quaternion.w], cine: window.__CINE() };
             })()

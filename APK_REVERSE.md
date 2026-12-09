@@ -261,3 +261,45 @@ cada escrita (reserva de 3 GB).
   NUBA usa 10.
 - **Ainda não resolvido**: schema binário exato dos structs de `*prm.bin`
   (valores de dano/cooldown), decodificação HCA, e formato dos `.usm`.
+
+---
+
+## 9. Mapa jogável da Vila da Folha (modo BR)
+
+O `StageAreaInfo.bin.xfbin` mapeia `AREA_KONOHA_ACT → sa00z`. Mas o `sa00z.xfbin`
+do `stage2.awb` **não é o mapa jogável**: é a variante "vista" (Hokage Rock +
+matte painting achatado, sem chão). A vila de verdade é montada pelos 23 blocos
+`sa00a..sa00w` do mesmo `stage2.awb`, cada um com piso próprio (`sa00Xflo00`),
+casas (`sa00Xobj*`), ruas e props.
+
+O problema é que as texturas não ficam nos blocos: pisos e paredes usam o atlas
+global do `sa00z.xfbin` (`sa00zflo001`, `sa00zobj100`…) e os props vêm de
+`sa00x`/`sa01x`. Por isso `tools/build_konoha_from_blocks.py`:
+
+1. lê o atlas de `sa00z` + `sa00x` + `sa01x` + dos 23 blocos;
+2. decodifica as 173 texturas referenciadas para `public/assets/stage/arena/konoha/`
+   (512 px no teto — piso de LOD2 fica legível sem inflar o download);
+3. decodifica os blocos (LOD2 por padrão: 61.495 tris / 6.6 MB de JSON);
+4. baixa o piso central (y = 600 cm) para y = 0 e grava `sa00z.json`;
+5. assa um **grid de oclusão** de 2 m (`occluders` no JSON, bitset base64) com os
+   triângulos acima de 4 m — a câmera em 3ª pessoa não tem colisão no engine e
+   entrava dentro das casas.
+
+No runtime, `game.js` usa o mesmo grid para duas coisas: puxar a câmera para
+frente da parede (`cameraOcclusionScale`) e **colidir os corpos**
+(`resolveArenaCollision`): desliza nos eixos livres, ejetando para o ponto livre
+mais próximo quem foi teleportado/empurrado para dentro de um prédio.
+Knockback e launch aéreo também passam pela colisão.
+
+`tools/build_br_layout_konoha.py` rasteriza os telhados do mapa real e escolhe:
+
+- `zoneCenter` — maior praça livre fora do estádio (hoje `(0, 120)`, ruas ao sul);
+- `spawnRing` — 10 pontos com folga de 2,5 m e corredor livre de 16 m atrás
+  (a câmera nasce atrás do jogador);
+- `chests` — 12 baús espalhados em raios alternados.
+
+Saída: `public/assets/data/br_vila_layout.json`. `--probe` lista os discos livres
+e `--debug` grava `tools/br_layout_debug.png` com a planta e os pontos.
+
+O grid do `sa00z` também vale para a variante mobile (não existe mais
+`sa00z.mobile.json`): o LOD2 é o mesmo arquivo nos dois casos.

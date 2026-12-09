@@ -935,6 +935,1563 @@
   "quality": 90,
   "webp": "assets/skills/1ssk_1sskeff1_sharin01.webp"
  },
+ "assets/stage/arena/konoha/ha000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 18057,
+  "bytes_webp": 4430,
+  "delta": 1.17,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ha000.webp"
+ },
+ "assets/stage/arena/konoha/ha003.png": {
+  "alphaDelta": 0,
+  "bytes_png": 14302,
+  "bytes_webp": 4588,
+  "delta": 2.13,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ha003.webp"
+ },
+ "assets/stage/arena/konoha/ha005.png": {
+  "alphaDelta": 0,
+  "bytes_png": 37139,
+  "bytes_webp": 13488,
+  "delta": 2.64,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ha005.webp"
+ },
+ "assets/stage/arena/konoha/ki004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 353910,
+  "bytes_webp": 69014,
+  "delta": 3.89,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki004.webp"
+ },
+ "assets/stage/arena/konoha/ki006.png": {
+  "alphaDelta": 0,
+  "bytes_png": 164110,
+  "bytes_webp": 18270,
+  "delta": 2.79,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki006.webp"
+ },
+ "assets/stage/arena/konoha/ki007.png": {
+  "alphaDelta": 0,
+  "bytes_png": 143251,
+  "bytes_webp": 22574,
+  "delta": 2.37,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki007.webp"
+ },
+ "assets/stage/arena/konoha/ki008.png": {
+  "alphaDelta": 0,
+  "bytes_png": 156763,
+  "bytes_webp": 29042,
+  "delta": 1.75,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki008.webp"
+ },
+ "assets/stage/arena/konoha/ki009.png": {
+  "alphaDelta": 0,
+  "bytes_png": 142358,
+  "bytes_webp": 21538,
+  "delta": 2.26,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki009.webp"
+ },
+ "assets/stage/arena/konoha/ki010.png": {
+  "alphaDelta": 0,
+  "bytes_png": 148782,
+  "bytes_webp": 30750,
+  "delta": 3.09,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/ki010.webp"
+ },
+ "assets/stage/arena/konoha/sa00ahkg01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 235689,
+  "bytes_webp": 31146,
+  "delta": 2.82,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00ahkg01.webp"
+ },
+ "assets/stage/arena/konoha/sa00ahkg02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 235092,
+  "bytes_webp": 30930,
+  "delta": 2.81,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00ahkg02.webp"
+ },
+ "assets/stage/arena/konoha/sa00ahkg03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 242959,
+  "bytes_webp": 30278,
+  "delta": 2.74,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00ahkg03.webp"
+ },
+ "assets/stage/arena/konoha/sa00aobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 338399,
+  "bytes_webp": 36582,
+  "delta": 3.23,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00aobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00blodtex00.png": {
+  "alphaDelta": 0,
+  "bytes_png": 328709,
+  "bytes_webp": 39844,
+  "delta": 3.81,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00blodtex00.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 27983,
+  "bytes_webp": 1208,
+  "delta": 1.29,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj002.png": {
+  "alphaDelta": 0,
+  "bytes_png": 8190,
+  "bytes_webp": 482,
+  "delta": 1.25,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj002.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj003.png": {
+  "alphaDelta": 0,
+  "bytes_png": 6680,
+  "bytes_webp": 1142,
+  "delta": 3.6,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj003.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 4429,
+  "bytes_webp": 556,
+  "delta": 2.85,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj004.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj019.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3895,
+  "bytes_webp": 550,
+  "delta": 2.79,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj019.webp"
+ },
+ "assets/stage/arena/konoha/sa00cobj020.png": {
+  "alphaDelta": 0,
+  "bytes_png": 196228,
+  "bytes_webp": 17614,
+  "delta": 2.12,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00cobj020.webp"
+ },
+ "assets/stage/arena/konoha/sa00dobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 298152,
+  "bytes_webp": 39902,
+  "delta": 3.48,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00dobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00eobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 330930,
+  "bytes_webp": 38174,
+  "delta": 3.45,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00eobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00flodtex00.png": {
+  "alphaDelta": 0,
+  "bytes_png": 223154,
+  "bytes_webp": 26670,
+  "delta": 2.48,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00flodtex00.webp"
+ },
+ "assets/stage/arena/konoha/sa00hobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 331672,
+  "bytes_webp": 33868,
+  "delta": 3.21,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00hobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00hobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 246215,
+  "bytes_webp": 24784,
+  "delta": 2.47,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00hobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00iobi005.png": {
+  "alphaDelta": 0,
+  "bytes_png": 13549,
+  "bytes_webp": 3186,
+  "delta": 4.2,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00iobi005.webp"
+ },
+ "assets/stage/arena/konoha/sa00iobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 249612,
+  "bytes_webp": 31802,
+  "delta": 2.76,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00iobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00iobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 356711,
+  "bytes_webp": 36084,
+  "delta": 3.17,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00iobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00jobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 382570,
+  "bytes_webp": 45104,
+  "delta": 3.62,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00jobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00jobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 309302,
+  "bytes_webp": 33682,
+  "delta": 3.15,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00jobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00kobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 333197,
+  "bytes_webp": 41664,
+  "delta": 3.69,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00kobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00kobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 347427,
+  "bytes_webp": 42396,
+  "delta": 3.47,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00kobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00llodtex00.png": {
+  "alphaDelta": 0,
+  "bytes_png": 291663,
+  "bytes_webp": 37686,
+  "delta": 3.46,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00llodtex00.webp"
+ },
+ "assets/stage/arena/konoha/sa00mobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 351950,
+  "bytes_webp": 32216,
+  "delta": 2.85,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00mobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00mobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 190735,
+  "bytes_webp": 14048,
+  "delta": 2.07,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00mobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00nobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 325312,
+  "bytes_webp": 41588,
+  "delta": 3.45,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00nobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00olodtex00.png": {
+  "alphaDelta": 0,
+  "bytes_png": 289745,
+  "bytes_webp": 35438,
+  "delta": 3.03,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00olodtex00.webp"
+ },
+ "assets/stage/arena/konoha/sa00pobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 287893,
+  "bytes_webp": 33886,
+  "delta": 2.9,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00pobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00pobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 340984,
+  "bytes_webp": 39232,
+  "delta": 3.18,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00pobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00qobj004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 209137,
+  "bytes_webp": 30594,
+  "delta": 2.06,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00qobj004.webp"
+ },
+ "assets/stage/arena/konoha/sa00robj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 331480,
+  "bytes_webp": 40762,
+  "delta": 3.44,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00robj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00robj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 299897,
+  "bytes_webp": 42394,
+  "delta": 3.77,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00robj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00sobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 333758,
+  "bytes_webp": 35872,
+  "delta": 3.17,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00sobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00sobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 306138,
+  "bytes_webp": 31774,
+  "delta": 2.92,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00sobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00tobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 254807,
+  "bytes_webp": 26730,
+  "delta": 2.5,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00tobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00uobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 292584,
+  "bytes_webp": 36652,
+  "delta": 3.07,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00uobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00uobj001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 301727,
+  "bytes_webp": 43710,
+  "delta": 3.57,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00uobj001.webp"
+ },
+ "assets/stage/arena/konoha/sa00vobj000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 298877,
+  "bytes_webp": 35326,
+  "delta": 3.05,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00vobj000.webp"
+ },
+ "assets/stage/arena/konoha/sa00wobj004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 319478,
+  "bytes_webp": 33842,
+  "delta": 3.12,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00wobj004.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 39607,
+  "bytes_webp": 6510,
+  "delta": 2.38,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim001.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim002_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 58546,
+  "bytes_webp": 8784,
+  "delta": 2.99,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim002_01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim003.png": {
+  "alphaDelta": 0,
+  "bytes_png": 60242,
+  "bytes_webp": 12084,
+  "delta": 1.95,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim003.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 22872,
+  "bytes_webp": 7002,
+  "delta": 2.48,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim004.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim005_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 16485,
+  "bytes_webp": 1950,
+  "delta": 3.13,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim005_01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim005_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 17088,
+  "bytes_webp": 2008,
+  "delta": 3.09,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim005_02.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim006_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3672,
+  "bytes_webp": 940,
+  "delta": 4.03,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim006_01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim006_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 2584,
+  "bytes_webp": 1470,
+  "delta": 3.55,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim006_02.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim006_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 1837,
+  "bytes_webp": 882,
+  "delta": 2.97,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim006_03.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim006_04.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3383,
+  "bytes_webp": 754,
+  "delta": 3.14,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim006_04.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim008.png": {
+  "alphaDelta": 0,
+  "bytes_png": 369,
+  "bytes_webp": 134,
+  "delta": 1.39,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim008.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim009.png": {
+  "alphaDelta": 0,
+  "bytes_png": 15261,
+  "bytes_webp": 1750,
+  "delta": 2.99,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim009.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim010_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 48167,
+  "bytes_webp": 4910,
+  "delta": 2.63,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim010_01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim010_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 29564,
+  "bytes_webp": 2476,
+  "delta": 0.6,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim010_02.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim011.png": {
+  "alphaDelta": 0,
+  "bytes_png": 51312,
+  "bytes_webp": 5242,
+  "delta": 2.43,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim011.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim012.png": {
+  "alphaDelta": 0,
+  "bytes_png": 101534,
+  "bytes_webp": 10758,
+  "delta": 2.43,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim012.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim013.png": {
+  "alphaDelta": 0,
+  "bytes_png": 52094,
+  "bytes_webp": 5038,
+  "delta": 2.42,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim013.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim015.png": {
+  "alphaDelta": 0,
+  "bytes_png": 52918,
+  "bytes_webp": 5354,
+  "delta": 2.36,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim015.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim017_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 46567,
+  "bytes_webp": 6952,
+  "delta": 2.86,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim017_01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim017_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 57982,
+  "bytes_webp": 5900,
+  "delta": 2.61,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim017_02.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim018.png": {
+  "alphaDelta": 0,
+  "bytes_png": 180826,
+  "bytes_webp": 24130,
+  "delta": 2.71,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim018.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim019.png": {
+  "alphaDelta": 0,
+  "bytes_png": 249786,
+  "bytes_webp": 63552,
+  "delta": 1.78,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim019.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim019_light01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 11520,
+  "bytes_webp": 3496,
+  "delta": 1.08,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim019_light01.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim019_light02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 14887,
+  "bytes_webp": 4310,
+  "delta": 1.33,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim019_light02.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim019_light03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 101,
+  "bytes_webp": 58,
+  "delta": 0.0,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim019_light03.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim020.png": {
+  "alphaDelta": 0,
+  "bytes_png": 171190,
+  "bytes_webp": 10220,
+  "delta": 1.69,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim020.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim021.png": {
+  "alphaDelta": 0,
+  "bytes_png": 56132,
+  "bytes_webp": 8076,
+  "delta": 2.87,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim021.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim023.png": {
+  "alphaDelta": 0,
+  "bytes_png": 257474,
+  "bytes_webp": 21736,
+  "delta": 2.31,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim023.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim024.png": {
+  "alphaDelta": 0,
+  "bytes_png": 314869,
+  "bytes_webp": 78818,
+  "delta": 2.56,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim024.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim027.png": {
+  "alphaDelta": 0,
+  "bytes_png": 16448,
+  "bytes_webp": 2590,
+  "delta": 3.37,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim027.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim028.png": {
+  "alphaDelta": 0,
+  "bytes_png": 27347,
+  "bytes_webp": 5024,
+  "delta": 2.84,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim028.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim029.png": {
+  "alphaDelta": 0,
+  "bytes_png": 77978,
+  "bytes_webp": 14984,
+  "delta": 2.82,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim029.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim030.png": {
+  "alphaDelta": 0,
+  "bytes_png": 175894,
+  "bytes_webp": 8160,
+  "delta": 1.68,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim030.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim031.png": {
+  "alphaDelta": 0,
+  "bytes_png": 11239,
+  "bytes_webp": 3192,
+  "delta": 4.11,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim031.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim032.png": {
+  "alphaDelta": 0,
+  "bytes_png": 2552,
+  "bytes_webp": 796,
+  "delta": 2.66,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim032.webp"
+ },
+ "assets/stage/arena/konoha/sa00xgim140.png": {
+  "alphaDelta": 0,
+  "bytes_png": 31769,
+  "bytes_webp": 4036,
+  "delta": 2.92,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00xgim140.webp"
+ },
+ "assets/stage/arena/konoha/sa00z_river01_floor.png": {
+  "alphaDelta": 0,
+  "bytes_png": 205441,
+  "bytes_webp": 9738,
+  "delta": 1.92,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00z_river01_floor.webp"
+ },
+ "assets/stage/arena/konoha/sa00zart000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 403486,
+  "bytes_webp": 59280,
+  "delta": 3.95,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zart000.webp"
+ },
+ "assets/stage/arena/konoha/sa00zart006.png": {
+  "alphaDelta": 0,
+  "bytes_png": 300786,
+  "bytes_webp": 38444,
+  "delta": 3.51,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zart006.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback006.png": {
+  "alphaDelta": 0,
+  "bytes_png": 157641,
+  "bytes_webp": 23764,
+  "delta": 2.95,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback006.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback007.png": {
+  "alphaDelta": 0,
+  "bytes_png": 117136,
+  "bytes_webp": 21012,
+  "delta": 2.48,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback007.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback008.png": {
+  "alphaDelta": 0,
+  "bytes_png": 27750,
+  "bytes_webp": 6652,
+  "delta": 2.27,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback008.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback009.png": {
+  "alphaDelta": 0,
+  "bytes_png": 22335,
+  "bytes_webp": 5304,
+  "delta": 1.71,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback009.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback010.png": {
+  "alphaDelta": 0,
+  "bytes_png": 58602,
+  "bytes_webp": 6428,
+  "delta": 0.68,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback010.webp"
+ },
+ "assets/stage/arena/konoha/sa00zback011.png": {
+  "alphaDelta": 0,
+  "bytes_png": 72046,
+  "bytes_webp": 6844,
+  "delta": 0.69,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zback011.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo000.png": {
+  "alphaDelta": 0,
+  "bytes_png": 278208,
+  "bytes_webp": 15772,
+  "delta": 2.89,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo000.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 271230,
+  "bytes_webp": 11642,
+  "delta": 2.65,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo001.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 197631,
+  "bytes_webp": 11558,
+  "delta": 2.01,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo004.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo005.png": {
+  "alphaDelta": 0,
+  "bytes_png": 230459,
+  "bytes_webp": 25272,
+  "delta": 2.66,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo005.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo006.png": {
+  "alphaDelta": 0,
+  "bytes_png": 266392,
+  "bytes_webp": 40808,
+  "delta": 3.37,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo006.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo007.png": {
+  "alphaDelta": 0,
+  "bytes_png": 208306,
+  "bytes_webp": 17536,
+  "delta": 2.28,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo007.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo008.png": {
+  "alphaDelta": 0,
+  "bytes_png": 245115,
+  "bytes_webp": 14448,
+  "delta": 2.83,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo008.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo009.png": {
+  "alphaDelta": 0,
+  "bytes_png": 181129,
+  "bytes_webp": 27010,
+  "delta": 3.68,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo009.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo012.png": {
+  "alphaDelta": 0,
+  "bytes_png": 267169,
+  "bytes_webp": 43326,
+  "delta": 3.32,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo012.webp"
+ },
+ "assets/stage/arena/konoha/sa00zflo013.png": {
+  "alphaDelta": 0,
+  "bytes_png": 179677,
+  "bytes_webp": 15782,
+  "delta": 2.84,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zflo013.webp"
+ },
+ "assets/stage/arena/konoha/sa00zfou01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 255595,
+  "bytes_webp": 62630,
+  "delta": 3.57,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zfou01.webp"
+ },
+ "assets/stage/arena/konoha/sa00zfou03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 278819,
+  "bytes_webp": 39108,
+  "delta": 3.13,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zfou03.webp"
+ },
+ "assets/stage/arena/konoha/sa00zfri01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 252248,
+  "bytes_webp": 43352,
+  "delta": 3.0,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zfri01.webp"
+ },
+ "assets/stage/arena/konoha/sa00zfri03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 230568,
+  "bytes_webp": 22036,
+  "delta": 2.82,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zfri03.webp"
+ },
+ "assets/stage/arena/konoha/sa00zneck01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 125934,
+  "bytes_webp": 20484,
+  "delta": 3.15,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zneck01.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj003.png": {
+  "alphaDelta": 0,
+  "bytes_png": 359,
+  "bytes_webp": 346,
+  "delta": 3.05,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj003.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj004.png": {
+  "alphaDelta": 0,
+  "bytes_png": 98051,
+  "bytes_webp": 18354,
+  "delta": 2.62,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj004.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj005.png": {
+  "alphaDelta": 0,
+  "bytes_png": 333072,
+  "bytes_webp": 47184,
+  "delta": 3.27,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj005.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj006.png": {
+  "alphaDelta": 0,
+  "bytes_png": 53335,
+  "bytes_webp": 13050,
+  "delta": 3.99,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj006.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj100.png": {
+  "alphaDelta": 0,
+  "bytes_png": 278052,
+  "bytes_webp": 19304,
+  "delta": 2.46,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj100.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj101.png": {
+  "alphaDelta": 0,
+  "bytes_png": 336751,
+  "bytes_webp": 38024,
+  "delta": 3.2,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj101.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj102.png": {
+  "alphaDelta": 0,
+  "bytes_png": 370151,
+  "bytes_webp": 57060,
+  "delta": 4.67,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj102.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj103.png": {
+  "alphaDelta": 0,
+  "bytes_png": 332788,
+  "bytes_webp": 43710,
+  "delta": 3.04,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj103.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj106.png": {
+  "alphaDelta": 0,
+  "bytes_png": 117590,
+  "bytes_webp": 47716,
+  "delta": 1.49,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj106.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj107.png": {
+  "alphaDelta": 0,
+  "bytes_png": 14988,
+  "bytes_webp": 3598,
+  "delta": 3.43,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj107.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj120.png": {
+  "alphaDelta": 0,
+  "bytes_png": 294630,
+  "bytes_webp": 22404,
+  "delta": 2.6,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj120.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj123.png": {
+  "alphaDelta": 0,
+  "bytes_png": 150533,
+  "bytes_webp": 13948,
+  "delta": 2.58,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj123.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj125.png": {
+  "alphaDelta": 0,
+  "bytes_png": 64333,
+  "bytes_webp": 10852,
+  "delta": 3.72,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj125.webp"
+ },
+ "assets/stage/arena/konoha/sa00zobj126.png": {
+  "alphaDelta": 0,
+  "bytes_png": 150686,
+  "bytes_webp": 18854,
+  "delta": 3.47,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zobj126.webp"
+ },
+ "assets/stage/arena/konoha/sa00zrock02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 385241,
+  "bytes_webp": 62526,
+  "delta": 3.69,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zrock02.webp"
+ },
+ "assets/stage/arena/konoha/sa00zsec01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 272219,
+  "bytes_webp": 49850,
+  "delta": 3.32,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zsec01.webp"
+ },
+ "assets/stage/arena/konoha/sa00zsec03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 232502,
+  "bytes_webp": 33042,
+  "delta": 3.16,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zsec03.webp"
+ },
+ "assets/stage/arena/konoha/sa00zsky001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 103065,
+  "bytes_webp": 3832,
+  "delta": 1.62,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zsky001.webp"
+ },
+ "assets/stage/arena/konoha/sa00zsky002.png": {
+  "alphaDelta": 0,
+  "bytes_png": 94106,
+  "bytes_webp": 19526,
+  "delta": 0.9,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa00zsky002.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbridge_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 245671,
+  "bytes_webp": 23664,
+  "delta": 2.6,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbridge_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbridge_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 65008,
+  "bytes_webp": 8586,
+  "delta": 2.94,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbridge_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbridge_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 134440,
+  "bytes_webp": 14364,
+  "delta": 3.02,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbridge_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbridge_04.png": {
+  "alphaDelta": 0,
+  "bytes_png": 36154,
+  "bytes_webp": 3900,
+  "delta": 2.99,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbridge_04.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbridge_hit01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 78,
+  "bytes_webp": 44,
+  "delta": 0.0,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbridge_hit01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3268,
+  "bytes_webp": 2018,
+  "delta": 0.61,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_02a.png": {
+  "alphaDelta": 0,
+  "bytes_png": 5784,
+  "bytes_webp": 760,
+  "delta": 1.39,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_02a.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_02b.png": {
+  "alphaDelta": 0,
+  "bytes_png": 2740,
+  "bytes_webp": 808,
+  "delta": 0.91,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_02b.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 8774,
+  "bytes_webp": 3208,
+  "delta": 2.06,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_04a.png": {
+  "alphaDelta": 0,
+  "bytes_png": 7754,
+  "bytes_webp": 1068,
+  "delta": 1.57,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_04a.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_04b.png": {
+  "alphaDelta": 0,
+  "bytes_png": 4885,
+  "bytes_webp": 1016,
+  "delta": 1.0,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_04b.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_05.png": {
+  "alphaDelta": 0,
+  "bytes_png": 10549,
+  "bytes_webp": 3822,
+  "delta": 1.95,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_05.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_06a.png": {
+  "alphaDelta": 0,
+  "bytes_png": 10434,
+  "bytes_webp": 1884,
+  "delta": 2.53,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_06a.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_06b.png": {
+  "alphaDelta": 0,
+  "bytes_png": 5620,
+  "bytes_webp": 1308,
+  "delta": 1.89,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_06b.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_07a.png": {
+  "alphaDelta": 0,
+  "bytes_png": 10379,
+  "bytes_webp": 1506,
+  "delta": 1.89,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_07a.webp"
+ },
+ "assets/stage/arena/konoha/sa01xbug_07b.png": {
+  "alphaDelta": 0,
+  "bytes_png": 6303,
+  "bytes_webp": 1384,
+  "delta": 1.22,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xbug_07b.webp"
+ },
+ "assets/stage/arena/konoha/sa01xdoor_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 122738,
+  "bytes_webp": 8974,
+  "delta": 1.41,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xdoor_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 8415,
+  "bytes_webp": 4524,
+  "delta": 1.91,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 8112,
+  "bytes_webp": 3326,
+  "delta": 1.24,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 10431,
+  "bytes_webp": 4970,
+  "delta": 1.93,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_04.png": {
+  "alphaDelta": 0,
+  "bytes_png": 9335,
+  "bytes_webp": 4348,
+  "delta": 1.6,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_04.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_05.png": {
+  "alphaDelta": 0,
+  "bytes_png": 8362,
+  "bytes_webp": 4586,
+  "delta": 1.16,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_05.webp"
+ },
+ "assets/stage/arena/konoha/sa01xflower_06.png": {
+  "alphaDelta": 0,
+  "bytes_png": 7648,
+  "bytes_webp": 4326,
+  "delta": 1.25,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xflower_06.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim001.png": {
+  "alphaDelta": 0,
+  "bytes_png": 39607,
+  "bytes_webp": 6510,
+  "delta": 2.38,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim001.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim008.png": {
+  "alphaDelta": 0,
+  "bytes_png": 369,
+  "bytes_webp": 134,
+  "delta": 1.39,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim008.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim014_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 14543,
+  "bytes_webp": 1580,
+  "delta": 2.61,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim014_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim014_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 15713,
+  "bytes_webp": 2198,
+  "delta": 2.73,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim014_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim014_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 16669,
+  "bytes_webp": 2294,
+  "delta": 2.76,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim014_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim016.png": {
+  "alphaDelta": 0,
+  "bytes_png": 72068,
+  "bytes_webp": 8158,
+  "delta": 3.07,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim016.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim017_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 59195,
+  "bytes_webp": 7472,
+  "delta": 2.76,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim017_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim017_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 63492,
+  "bytes_webp": 6270,
+  "delta": 2.72,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim017_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xgim029.png": {
+  "alphaDelta": 0,
+  "bytes_png": 77978,
+  "bytes_webp": 14984,
+  "delta": 2.82,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xgim029.webp"
+ },
+ "assets/stage/arena/konoha/sa01xleafa.png": {
+  "alphaDelta": 0,
+  "bytes_png": 1140,
+  "bytes_webp": 130,
+  "delta": 2.16,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xleafa.webp"
+ },
+ "assets/stage/arena/konoha/sa01xlog_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 65585,
+  "bytes_webp": 10182,
+  "delta": 3.07,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xlog_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xmush_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 2577,
+  "bytes_webp": 494,
+  "delta": 1.86,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xmush_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xmush_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3112,
+  "bytes_webp": 590,
+  "delta": 1.88,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xmush_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xmush_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3585,
+  "bytes_webp": 610,
+  "delta": 1.88,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xmush_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xmush_04.png": {
+  "alphaDelta": 0,
+  "bytes_png": 7252,
+  "bytes_webp": 1174,
+  "delta": 3.55,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xmush_04.webp"
+ },
+ "assets/stage/arena/konoha/sa01xnuts_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3824,
+  "bytes_webp": 842,
+  "delta": 2.41,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xnuts_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xnuts_02.png": {
+  "alphaDelta": 0,
+  "bytes_png": 4173,
+  "bytes_webp": 682,
+  "delta": 1.26,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xnuts_02.webp"
+ },
+ "assets/stage/arena/konoha/sa01xnuts_03.png": {
+  "alphaDelta": 0,
+  "bytes_png": 3884,
+  "bytes_webp": 710,
+  "delta": 1.56,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xnuts_03.webp"
+ },
+ "assets/stage/arena/konoha/sa01xnuts_04.png": {
+  "alphaDelta": 0,
+  "bytes_png": 9035,
+  "bytes_webp": 1516,
+  "delta": 3.28,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xnuts_04.webp"
+ },
+ "assets/stage/arena/konoha/sa01xrock_01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 247129,
+  "bytes_webp": 25478,
+  "delta": 2.65,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xrock_01.webp"
+ },
+ "assets/stage/arena/konoha/sa01xrock_01b.png": {
+  "alphaDelta": 0,
+  "bytes_png": 272351,
+  "bytes_webp": 48516,
+  "delta": 3.28,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xrock_01b.webp"
+ },
+ "assets/stage/arena/konoha/sa01xrock_01sdmp01.png": {
+  "alphaDelta": 0,
+  "bytes_png": 20905,
+  "bytes_webp": 5232,
+  "delta": 0.4,
+  "mode": "lossy",
+  "quality": 80,
+  "webp": "assets/stage/arena/konoha/sa01xrock_01sdmp01.webp"
+ },
  "assets/stage/arena/sa00z/ha000.png": {
   "alphaDelta": 0,
   "bytes_png": 18057,

@@ -61,34 +61,15 @@ def clamp8(v: int) -> int:
     return 0 if v < 0 else (255 if v > 255 else v)
 
 
+ETC2_DIST = (3, 6, 11, 16, 23, 32, 41, 64)
+
+
 def decode_etc1_block(blk: bytes, out_rgba: bytearray, bx: int, by: int, width: int, height: int, alpha_block: bytes = None):
     b0, b1, b2, b3 = blk[0], blk[1], blk[2], blk[3]
     diff = (b3 >> 1) & 1
     flip = b3 & 1
     t1 = (b3 >> 5) & 7
     t2 = (b3 >> 2) & 7
-    if diff:
-        r1 = (b0 >> 3) & 31
-        dr = b0 & 7
-        if dr >= 4: dr -= 8
-        g1 = (b1 >> 3) & 31
-        dg = b1 & 7
-        if dg >= 4: dg -= 8
-        b_1 = (b2 >> 3) & 31
-        db = b2 & 7
-        if db >= 4: db -= 8
-        r2 = clamp8(r1 + dr)
-        g2 = clamp8(g1 + dg)
-        b_2 = clamp8(b_1 + db)
-        c1 = ((r1 << 3) | (r1 >> 2), (g1 << 3) | (g1 >> 2), (b_1 << 3) | (b_1 >> 2))
-        c2 = ((r2 << 3) | (r2 >> 2), (g2 << 3) | (g2 >> 2), (b_2 << 3) | (b_2 >> 2))
-    else:
-        r1, r2 = (b0 >> 4) & 15, b0 & 15
-        g1, g2 = (b1 >> 4) & 15, b1 & 15
-        b_1, b_2 = (b2 >> 4) & 15, b2 & 15
-        c1 = ((r1 << 4) | r1, (g1 << 4) | g1, (b_1 << 4) | b_1)
-        c2 = ((r2 << 4) | r2, (g2 << 4) | g2, (b_2 << 4) | b_2)
-
     pix_indices, = struct.unpack(">I", blk[4:8])
 
     alphas = None
@@ -119,7 +100,129 @@ def decode_etc1_block(blk: bytes, out_rgba: bytearray, bx: int, by: int, width: 
         for i in range(16):
             shift = 45 - i * 3
             a_idx = (abits >> shift) & 7
-            alphas[i] = clamp8(base_a + eac_mods[a_idx] * (mul_a if mul_a > 0 else 1))
+            alphas[i] = clamp8(base_a + eac_mods[a_idx] * mul_a)
+
+    mode = "etc1"
+    if diff:
+        r1 = (b0 >> 3) & 31
+        dr = b0 & 7
+        if dr >= 4: dr -= 8
+        g1 = (b1 >> 3) & 31
+        dg = b1 & 7
+        if dg >= 4: dg -= 8
+        b_1 = (b2 >> 3) & 31
+        db = b2 & 7
+        if db >= 4: db -= 8
+        if r1 + dr < 0 or r1 + dr > 31:
+            mode = "t"
+        elif g1 + dg < 0 or g1 + dg > 31:
+            mode = "h"
+        elif b_1 + db < 0 or b_1 + db > 31:
+            mode = "planar"
+        else:
+            r2 = r1 + dr
+            g2 = g1 + dg
+            b_2 = b_1 + db
+            c1 = ((r1 << 3) | (r1 >> 2), (g1 << 3) | (g1 >> 2), (b_1 << 3) | (b_1 >> 2))
+            c2 = ((r2 << 3) | (r2 >> 2), (g2 << 3) | (g2 >> 2), (b_2 << 3) | (b_2 >> 2))
+    else:
+        r1, r2 = (b0 >> 4) & 15, b0 & 15
+        g1, g2 = (b1 >> 4) & 15, b1 & 15
+        b_1, b_2 = (b2 >> 4) & 15, b2 & 15
+        c1 = ((r1 << 4) | r1, (g1 << 4) | g1, (b_1 << 4) | b_1)
+        c2 = ((r2 << 4) | r2, (g2 << 4) | g2, (b_2 << 4) | b_2)
+
+    if mode == "t":
+        # OpenGL ES 3.0 ETC2 59-bit T-mode
+        r1a = ((b0 >> 1) & 0x0C) | (b0 & 0x03)
+        g1a = (b1 >> 4) & 0x0F
+        b1a = b1 & 0x0F
+        r2a = (b2 >> 4) & 0x0F
+        g2a = b2 & 0x0F
+        b2a = (b3 >> 4) & 0x0F
+        da = ((b3 >> 1) & 0x06) | (b3 & 0x01)
+        dist = ETC2_DIST[da]
+        c_p0 = ((r1a << 4) | r1a, (g1a << 4) | g1a, (b1a << 4) | b1a)
+        c_base2 = ((r2a << 4) | r2a, (g2a << 4) | g2a, (b2a << 4) | b2a)
+        palette = (
+            c_p0,
+            (clamp8(c_base2[0] + dist), clamp8(c_base2[1] + dist), clamp8(c_base2[2] + dist)),
+            c_base2,
+            (clamp8(c_base2[0] - dist), clamp8(c_base2[1] - dist), clamp8(c_base2[2] - dist)),
+        )
+        for i in range(16):
+            px, py = i // 4, i % 4
+            x, y = bx * 4 + px, by * 4 + py
+            if x >= width or y >= height:
+                continue
+            lsb = (pix_indices >> i) & 1
+            msb = (pix_indices >> (i + 16)) & 1
+            col = palette[(msb << 1) | lsb]
+            dst = (y * width + x) * 4
+            out_rgba[dst], out_rgba[dst + 1], out_rgba[dst + 2] = col[0], col[1], col[2]
+            out_rgba[dst + 3] = alphas[i] if alphas is not None else 255
+        return
+
+    if mode == "h":
+        # OpenGL ES 3.0 ETC2 59-bit H-mode
+        w32 = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+        r1a = (w32 >> 27) & 0x0F
+        g1a = ((w32 >> 20) & 0x0E) | ((w32 >> 19) & 0x01)
+        b1a = ((w32 >> 15) & 0x08) | ((w32 >> 11) & 0x07)
+        r2a = (w32 >> 7) & 0x0F
+        g2a = (w32 >> 3) & 0x0F
+        b2a = ((w32 & 0x07) << 1) | ((b3 >> 4) & 0x01)
+        c_base1 = ((r1a << 4) | r1a, (g1a << 4) | g1a, (b1a << 4) | b1a)
+        c_base2 = ((r2a << 4) | r2a, (g2a << 4) | g2a, (b2a << 4) | b2a)
+        v1 = (c_base1[0] << 16) | (c_base1[1] << 8) | c_base1[2]
+        v2 = (c_base2[0] << 16) | (c_base2[1] << 8) | c_base2[2]
+        da = ((b3 & 0x04) | ((b3 & 0x01) << 1)) | (1 if v1 >= v2 else 0)
+        dist = ETC2_DIST[da & 7]
+        palette = (
+            (clamp8(c_base1[0] + dist), clamp8(c_base1[1] + dist), clamp8(c_base1[2] + dist)),
+            (clamp8(c_base1[0] - dist), clamp8(c_base1[1] - dist), clamp8(c_base1[2] - dist)),
+            (clamp8(c_base2[0] + dist), clamp8(c_base2[1] + dist), clamp8(c_base2[2] + dist)),
+            (clamp8(c_base2[0] - dist), clamp8(c_base2[1] - dist), clamp8(c_base2[2] - dist)),
+        )
+        for i in range(16):
+            px, py = i // 4, i % 4
+            x, y = bx * 4 + px, by * 4 + py
+            if x >= width or y >= height:
+                continue
+            lsb = (pix_indices >> i) & 1
+            msb = (pix_indices >> (i + 16)) & 1
+            col = palette[(msb << 1) | lsb]
+            dst = (y * width + x) * 4
+            out_rgba[dst], out_rgba[dst + 1], out_rgba[dst + 2] = col[0], col[1], col[2]
+            out_rgba[dst + 3] = alphas[i] if alphas is not None else 255
+        return
+
+    if mode == "planar":
+        # OpenGL ES 3.0 ETC2 57-bit Planar mode
+        w64 = int.from_bytes(blk[:8], "big")
+        ro = (w64 >> 57) & 0x3F
+        go = (((w64 >> 56) & 0x01) << 6) | ((w64 >> 49) & 0x3F)
+        bo = (((w64 >> 48) & 0x01) << 5) | (((w64 >> 43) & 0x03) << 3) | ((w64 >> 39) & 0x07)
+        rh = (((w64 >> 34) & 0x1F) << 1) | ((w64 >> 32) & 0x01)
+        gh = (w64 >> 25) & 0x7F
+        bh = (w64 >> 19) & 0x3F
+        rv = (w64 >> 13) & 0x3F
+        gv = (w64 >> 6) & 0x7F
+        bv = w64 & 0x3F
+        ro8, go8, bo8 = (ro << 2) | (ro >> 4), (go << 1) | (go >> 6), (bo << 2) | (bo >> 4)
+        rh8, gh8, bh8 = (rh << 2) | (rh >> 4), (gh << 1) | (gh >> 6), (bh << 2) | (bh >> 4)
+        rv8, gv8, bv8 = (rv << 2) | (rv >> 4), (gv << 1) | (gv >> 6), (bv << 2) | (bv >> 4)
+        for i in range(16):
+            px, py = i // 4, i % 4
+            x, y = bx * 4 + px, by * 4 + py
+            if x >= width or y >= height:
+                continue
+            dst = (y * width + x) * 4
+            out_rgba[dst] = clamp8((px * (rh8 - ro8) + py * (rv8 - ro8) + 4 * ro8 + 2) >> 2)
+            out_rgba[dst + 1] = clamp8((px * (gh8 - go8) + py * (gv8 - go8) + 4 * go8 + 2) >> 2)
+            out_rgba[dst + 2] = clamp8((px * (bh8 - bo8) + py * (bv8 - bo8) + 4 * bo8 + 2) >> 2)
+            out_rgba[dst + 3] = alphas[i] if alphas is not None else 255
+        return
 
     for i in range(16):
         px = i // 4
@@ -437,6 +540,10 @@ def decode_ndp3_mesh(payload: bytes, mesh_name: str, is_character: bool = True, 
                 vx, vy, vz = struct.unpack(">3f", v4_b[:12])
                 nx, ny, nz = struct.unpack(">3f", v4_b[16:28])
                 u, v_coord = struct.unpack(">2e", uv_b[4:8])
+                if coord_transform is not None:  # AUDIT-SA00Z: sec4 ignorava o transform (casas do sa00z empilhadas na origem)
+                    svx, svy, svz = vx * sx_m, vy * sy_m, vz * sz_m
+                    vx, vy, vz = svx * cos_z - svy * sin_z + tx_off, svx * sin_z + svy * cos_z + ty_off, svz + tz_off
+                    nx, ny = nx * cos_z - ny * sin_z, nx * sin_z + ny * cos_z
                 # Convert NUCC Z-up (vx, vy, vz) -> Three.js Y-up (vx, vz, -vy)
                 positions.extend((round(vx, 2), round(vz, 2), round(-vy, 2)))
                 normals.extend((round(nx, 2), round(nz, 2), round(-ny, 2)))
@@ -458,12 +565,20 @@ def decode_ndp3_mesh(payload: bytes, mesh_name: str, is_character: bool = True, 
                         w0, w1, w2, w3 = w0 / wsum, w1 / wsum, w2 / wsum, w3 / wsum
                     skin_indices.extend((cb0, cb1, cb2, cb3))
                     skin_weights.extend((round(w0, 4), round(w1, 4), round(w2, 4), round(w3, 4)))
-        elif stride3 >= 28:
-            uv_off = 24 if stride3 in (28, 32) else (stride3 - 8 if (flg & 0xF0) == 0x20 else stride3 - 4)
+        elif stride3 >= 16:
+            if stride3 in (16, 20, 24):
+                uv_off = stride3 - 4
+            elif stride3 in (28, 32):
+                uv_off = 24
+            else:
+                uv_off = stride3 - 8 if (flg & 0xF0) == 0x20 else stride3 - 4
             for v in range(nv):
                 vb = p[sec3_base + s3_off + v * stride3 : sec3_base + s3_off + (v + 1) * stride3]
                 vx, vy, vz = struct.unpack(">3f", vb[:12])
-                nx, ny, nz = struct.unpack(">3e", vb[12:18])
+                if stride3 >= 24:
+                    nx, ny, nz = struct.unpack(">3e", vb[12:18])
+                else:
+                    nx, ny, nz = 0.0, 1.0, 0.0
                 u, v_coord = struct.unpack(">2e", vb[uv_off:uv_off+4])
                 if coord_transform is not None:
                     svx, svy, svz = vx * sx_m, vy * sy_m, vz * sz_m

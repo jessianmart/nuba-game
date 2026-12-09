@@ -80,7 +80,7 @@ READ_JS = """
   const b13 = u.mesh.userData.bones ? u.mesh.userData.bones['13'] : null;
   let extr = 0;
   p.mesh.parent.children.forEach(g => {
-    if (g.type === 'Group' && g.scale.x < 0.5 && g.children.length) extr++;
+    if (g.type === 'Group' && ((g.userData && g.userData.isExtractedVfx) || g.scale.x < 0.5) && g.children.length) extr++;
   });
   let trailVerts = 0;
   p.mesh.parent.children.forEach(g => {

@@ -39,9 +39,9 @@
    "label": "Vila Oculta da Folha (Konoha)",
    "short": "Vila",
    "shape": "box",
-   "radius": 140,
-   "cameraLimit": 146,
-   "playerLimit": 148,
+   "radius": 200,
+   "cameraLimit": 206,
+   "playerLimit": 208,
    "sanctuaryBlue": {
     "x": -40,
     "z": -30
@@ -51,10 +51,10 @@
     "z": 30
    },
    "bounds": {
-    "minX": -140,
-    "maxX": 140,
-    "minZ": -140,
-    "maxZ": 140
+    "minX": -200,
+    "maxX": 200,
+    "minZ": -200,
+    "maxZ": 200
    },
    "lighting": {
     "ambient": "0xffffff",
@@ -64,12 +64,12 @@
     "hemiIntensity": 1.4
    },
    "built": true,
-      "mapMobile": "stage/arena/sa00z.mobile.json",
-"map": "stage/arena/sa00z.json",
+   "map": "stage/arena/sa00z.json",
    "mesh": "assets/stage/arena/sa00z.json",
-   "verts": 162992,
-   "tris": 128573,
-   "meshes": 261
+   "verts": 106849,
+   "tris": 61495,
+   "meshes": 173,
+   "apkSource": "assets/data/sim/stage2.awb -> sa00a..sa00w lod2 (MAPKonohaAct)"
   },
   {
    "id": "sd03b",
@@ -114,6 +114,7 @@
    "label": "Planície",
    "short": "Planície",
    "radius": 92,
+   "shape": "box",
    "built": true,
    "map": "stage/arena/sd05a.json",
    "mesh": "assets/stage/arena/sd05a.json",
@@ -205,6 +206,7 @@
    "label": "Floresta",
    "short": "Floresta",
    "radius": 80,
+   "shape": "box",
    "built": true,
    "map": "stage/arena/sd03a.json",
    "mesh": "assets/stage/arena/sd03a.json",
@@ -254,6 +256,7 @@
    "label": "Yagura (telhados)",
    "short": "Yagura",
    "radius": 58,
+   "shape": "box",
    "built": true,
    "map": "stage/arena/sd03c.json",
    "mesh": "assets/stage/arena/sd03c.json",

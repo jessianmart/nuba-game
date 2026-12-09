@@ -198,7 +198,8 @@ class SoundFX {
     osc.type = type;
     osc.frequency.setValueAtTime(freqStart, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
-    gain.gain.setValueAtTime(gainVal, now);
+    const _toneVol = (window.AUTH_SFX && typeof window.AUTH_SFX.volume === 'number') ? window.AUTH_SFX.volume : 1; // AUDIT-LOBBY: slider de volume também governa os tons sintetizados (antes: ganho fixo)
+    gain.gain.setValueAtTime(gainVal * _toneVol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
@@ -553,7 +554,18 @@ const TRN = {
       p.hp = p.maxHp; p.chakra = p.maxChakra; p.hitstun = 0; p.deadTimer = 0; p.comboStep = 0;
       for (const k of Object.keys(p.cds)) p.cds[k] = 0;
     }
-    if (announce) showBanner('TREINO RESETADO — CHAKRA E RECARGAS RESTAURADOS', 1500);
+    // W-TRN: reset devolve os bonecos ao estado de treino (HP cheio, de pé, na posição) — senão o dano acumula entre testes
+    if (announce && this.dummies) {
+      for (const d of this.dummies) {
+        if (!d) continue;
+        d.hp = d.maxHp; d.hitstun = 0; d.deadTimer = 0; d.state = 'idle'; d.animTimer = 0; d.animDuration = 0;
+        if (d.mesh) { d.mesh.visible = true; d.mesh.position.set(d.x, 0, d.z); }
+        if (d.labelEl) d.labelEl.classList.remove('dead');
+      }
+      const dl = document.getElementById('dmg-float-layer');
+      if (dl) while (dl.firstChild) dl.removeChild(dl.firstChild);
+    }
+    if (announce) showBanner('TREINO RESETADO — CHAKRA, RECARGAS E BONECOS RESTAURADOS', 1500);
     this.hudDirty = true;
   },
 
@@ -885,25 +897,41 @@ let mouseDown = false;
 // LOAD TEXTURE & 3D MODEL WITH GPU SKELETAL SKINNING
 // ============================================================================
 // PV-B.2: WebP first, PNG fallback. O .webp e gerado por tools/convert_webp.py
-// (escada adaptativa com QA de delta). Se o .webp nao existir/errar, o MESMO objeto
-// Texture recebe a imagem do .png original — nenhum material fica com textura quebrada.
+// (escada adaptativa com QA de delta). Se o .webp nao existir/errar, o MESMO
+// <img> troca o src para o .png — nenhum material fica com textura quebrada.
+//
+// AUDIT-TEX (mapa Konoha): a versao antiga criava a Texture via TextureLoader no
+// .webp e, no erro, jogava um canvas 1x1 em `t.image` + `needsUpdate`, depois
+// trocava pela imagem real. A GPU recebia o 1x1 e o segundo `needsUpdate` nao
+// reenviava (textura ficava preta em todas as malhas sem .webp). Agora a Texture
+// nasce vazia e recebe a imagem UMA vez, quando o <img> termina de carregar.
 function loadTex(url) {
   if (!url) return null;
   if (textureCache.has(url)) return textureCache.get(url);
-  const webp = url.replace(/\.png$/i, '.webp');
-  const t = (webp !== url)
-    ? texLoader.load(webp, undefined, undefined, () => {
-        // PV2-E: placeholder 1x1 enquanto o .png carrega — evita upload de imagem invalida
-        const _ph = document.createElement('canvas'); _ph.width = 1; _ph.height = 1;
-        t.image = _ph; t.needsUpdate = true;
-        texLoader.load(url, (img) => { t.image = img; t.needsUpdate = true; });
-      })
-    : texLoader.load(url);
+  const t = new THREE.Texture();
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = false; // NUCC NTP3 UV coordinates are top-left origin
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
+  // Piso da vila repete ~15x por bloco: sem anisotropia o chao vira um borrao
+  // em camera baixa/rasante. Custo zero (1 sample extra por texel no driver).
+  try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
   t.userData.__url = url; // PV-B.3: permite liberar a textura ao trocar de arena
+  const webp = url.replace(/\.png$/i, '.webp');
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  let triedWebp = false;
+  img.onload = () => { t.image = img; t.needsUpdate = true; };
+  img.onerror = () => {
+    if (!triedWebp && webp !== url) {
+      triedWebp = true;
+      img.src = url; // fallback para o PNG original
+      return;
+    }
+    // sem arquivo: mantem a textura sem imagem (three usa branco) em vez de preto
+    console.warn('[tex] falhou', url);
+  };
+  if (webp !== url) { triedWebp = false; img.src = webp; } else { img.src = url; }
   textureCache.set(url, t);
   return t;
 }
@@ -1073,10 +1101,19 @@ const _vTarget = new THREE.Vector3();
 function sampleAnimationCurve(heroId, clipName, timeVal, fps = null) {
   const heroAnms = animationsData[heroId] || animationsData['1nrt'];
   if (!heroAnms) return null;
-  const clip = heroAnms[clipName] ||
+  let clip = heroAnms[clipName] ||
                (clipName === 'charge' ? (heroAnms['charge'] || heroAnms['idle']) :
                (clipName === 'jutsu2' ? (heroAnms['jutsu2'] || heroAnms['jutsu']) :
                heroAnms['idle']));
+  // AUDIT-FIX A1: spk0 de 11/12 heróis foi extraído como identidade pura (track faltante) —
+  // o clip "existe" mas é bind pose. Detecta (cache no objeto do clip) e cai pro idle.
+  if (clipName === 'charge' && clip && !clip._idChecked) {
+    clip._idChecked = true;
+    const _b = clip.bones || {}; let _tot = 0, _idn = 0;
+    for (const _k in _b) for (const _q of _b[_k]) { _tot++; if (Math.abs(_q[0]) < 1e-6 && Math.abs(_q[1]) < 1e-6 && Math.abs(_q[2]) < 1e-6 && Math.abs(_q[3] - 1) < 1e-6) _idn++; }
+    clip._isIdentity = _tot > 0 && (_idn / _tot) > 0.95;
+  }
+  if (clipName === 'charge' && clip && clip._isIdentity) clip = heroAnms['idle'] || clip;
   if (!clip) return null;
   const nFrames = clip.numFrames || 1;
   const effectiveFps = (fps !== null && fps !== undefined) ? fps : (clip.fps || 24);
@@ -1246,6 +1283,127 @@ function updateSkillTrails(dt) {
   }
 }
 
+// HOLD-POSE por bone em clips de AÇÃO: vários ultimates/jutsus do APK têm
+// tracks faltantes extraídas como quat identidade pura [0,0,0,1] (ex.: ults com
+// ~53% de identidade; 1itc jutsu/dash ~37%). Forçar esses bones p/ identidade
+// durante o cast = membro congelado em bind pose. Para esses bones, o rig NÃO
+// sobrescreve o quat: mantém a pose do frame da transição (o crossfade abaixo
+// só blenda os bones NÃO-hold). Cache 1x no próprio objeto do clip.
+// Pelvis (bone 1) NUNCA entra no hold: a translação do root vem de pelvisPos
+// (track separada, aplicada fora do loop de quats) e a orientação identidade
+// do pelvis é o facing neutro legítimo — congelá-la herdaria a rotação do
+// clip anterior. Se TODOS os bones (exceto pelvis) forem identidade (clip
+// degenerado), o hold mantém a pose anterior inteira: desejado p/ ação
+// (melhor que snap p/ bind pose).
+// AUDIT (agent3): clips de skill PARADO (>50% bones mortos) ou duplicados exatos do slot,
+// remapeados p/ clips ÍNTEGROS do mesmo herói já presentes no animations.json.
+// Dash só remapeia em CAST (animTimer>0). Locomoção — inclusive desperta — é sempre o clip run:
+// o dash (dsh0l) tem pelvis corrupta p/ loop (+0.6/-0.6) e é investida one-shot, não gait.
+const SKILL_CLIP_REMAP = {
+  '1skr:ult': 'attack3', '1skr:jutsu2': 'jutsu', // AUDIT-POSE: 1nrt:ult saiu do remap — volta ao clipe original (braços vêm do doador via ULT_ARM_DONOR)
+  '1hnt:ult': 'jutsu2', '1roc:ult': 'jutsu2', '1gar:ult': 'jutsu2',
+  '1itc:ult': 'jutsu', '1itc:dash': 'attack2'
+};
+// AUDIT-POSE: clipes de ult com tracks de braço/perna mortas na extração (identidade 100%):
+// tronco/quadril/pelvis vêm do clipe ORIGINAL do ult; braços+pernas vêm do clipe doador do mesmo herói
+// (pose de carregar/impulsionar a técnica). Medido em 1nrt: ult = 7,8,9,11,12,13,15,16,18,19 mortos.
+const ULT_ARM_DONOR = {
+  '1nrt:ult': { clip: 'jutsu', bones: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] }
+};
+function getActionHoldBones(clip) {
+  if (!clip || !clip.bones) return null;
+  if (!clip._idBonesChecked) {
+    clip._idBonesChecked = true;
+    clip._idBones = {};
+    for (const _k in clip.bones) {
+      if (_k === '1') continue; // pelvis: nunca hold (ver acima)
+      const _arr = clip.bones[_k];
+      if (!_arr || _arr.length === 0) continue;
+      let _idn = 0;
+      for (const _q of _arr) {
+        if (_q && Math.abs(_q[0]) < 1e-6 && Math.abs(_q[1]) < 1e-6 && Math.abs(_q[2]) < 1e-6 && Math.abs(_q[3] - 1) < 1e-6) _idn++;
+      }
+      if ((_idn / _arr.length) > 0.95) clip._idBones[_k] = true;
+    }
+  }
+  return clip._idBones;
+}
+
+// AUDIT-POSE-SEAL: selo de mãos juntas ao concentrar chakra. Nenhum clipe extraído tem a pose
+// (medido por FK em todos os clipes/12 heróis: dist. mínima entre mãos no 'charge' = 1.8u, resto é giro/ataque).
+// IK de 2 ossos por braço: mira o cotovelo (fora-baixo) e a mão (centro do peito) com blend de entrada/saída.
+function applyChargeSealPose(rig, blend) {
+  const b = rig.userData.bones;
+  if (!b || !b[3] || !b[7] || !b[11]) return;
+  rig.updateMatrixWorld(true);
+  const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+  const spinePos = b[3].getWorldPosition(new THREE.Vector3());
+  b[3].getWorldQuaternion(_q1);
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(_q1).normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(_q1).normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  const chest = spinePos.clone().addScaledVector(fwd, 0.58).addScaledVector(up, 0.24); // AUDIT-SEAL3: encontro das mãos no peito (fingers up alcançam o queixo)
+  const pelvisPos = b[1].getWorldPosition(new THREE.Vector3()); // AUDIT-SEAL3: cotovelos BAIXOS na cintura — antebraços verticais (antes: peito alto = braços cruzados em X)
+  const aim = (bone, childLocalPos, targetPos) => {
+    const parent = bone.parent;
+    if (!parent) return;
+    const S = bone.getWorldPosition(new THREE.Vector3());
+    bone.getWorldQuaternion(_q2);
+    const curDir = childLocalPos.clone().normalize().applyQuaternion(_q2);
+    const desDir = targetPos.clone().sub(S);
+    if (desDir.lengthSq() < 1e-8) return;
+    desDir.normalize();
+    const dq = new THREE.Quaternion().setFromUnitVectors(curDir, desDir);
+    const desWorld = dq.multiply(_q2);
+    parent.getWorldQuaternion(_q3);
+    const local = _q3.clone().invert().multiply(desWorld);
+    bone.quaternion.slerp(local, blend);
+  };
+  const arm = (upper, fore, hand, sideSign) => {
+    const upperLen = fore.position.length() || 0.001;
+    const foreLen = hand.position.length() || 0.001;
+    rig.updateMatrixWorld(true);
+    const S = upper.getWorldPosition(new THREE.Vector3());
+    const E = pelvisPos.clone().addScaledVector(right, sideSign * 0.42).addScaledVector(fwd, 0.18).addScaledVector(up, 0.05); // AUDIT-SEAL3
+    const dE = E.clone().sub(S);
+    const lE = dE.length() || 0.001;
+    E.copy(S).addScaledVector(dE.multiplyScalar(1 / lE), Math.min(lE, upperLen * 0.98));
+    aim(upper, fore.position, E);
+    rig.updateMatrixWorld(true);
+    const E2 = fore.getWorldPosition(new THREE.Vector3());
+    const T = chest.clone().addScaledVector(right, sideSign * 0.07); // AUDIT-SEAL4: distância final — palmas se tocando sem fundir (pulso a ~0.14u)
+    const dH = T.clone().sub(E2);
+    const lH = dH.length() || 0.001;
+    T.copy(E2).addScaledVector(dH.multiplyScalar(1 / lH), Math.min(lH, foreLen * 0.98));
+    aim(fore, hand.position, T);
+  };
+  arm(b[7], b[8], b[9], 1);
+  arm(b[11], b[12], b[13], -1);
+  rig.updateMatrixWorld(true);
+  // AUDIT-SEAL2/3: pulsos — dedos p/ CIMA e PALMAS ENCOSTADAS se encarando (normal da palma → outra mão)
+  const fingerUp = up.clone().addScaledVector(fwd, 0.25).normalize();
+  for (const [hb, sideSign] of [[b[9], 1], [b[13], -1]]) {
+    const parent = hb.parent;
+    if (!parent) continue;
+    const curQ = hb.getWorldQuaternion(new THREE.Quaternion());
+    const curFinger = hb.position.clone().normalize().applyQuaternion(curQ);
+    const qAim = new THREE.Quaternion().setFromUnitVectors(curFinger, fingerUp);
+    const qAfter = qAim.multiply(curQ);
+    const palmLocal = new THREE.Vector3(-sideSign, 0, 0); // bind: palma esq. encara -X do modelo, dir. +X
+    const palmCur = palmLocal.clone().applyQuaternion(qAfter).normalize();
+    const palmDes = right.clone().multiplyScalar(-sideSign).normalize(); // esq. encara a direita do personagem e vice-versa
+    const pc = palmCur.clone().addScaledVector(fingerUp, -palmCur.dot(fingerUp)).normalize();
+    const pd = palmDes.clone().addScaledVector(fingerUp, -palmDes.dot(fingerUp)).normalize();
+    const twistAng = Math.atan2(new THREE.Vector3().crossVectors(pc, pd).dot(fingerUp), THREE.MathUtils.clamp(pc.dot(pd), -1, 1));
+    const qTwist = new THREE.Quaternion().setFromAxisAngle(fingerUp, twistAng);
+    const desWorld = qTwist.multiply(qAfter);
+    const parentQ = parent.getWorldQuaternion(new THREE.Quaternion());
+    hb.quaternion.slerp(parentQ.invert().multiply(desWorld), blend);
+    rig.updateMatrixWorld(true);
+  }
+  rig.updateMatrixWorld(true);
+}
+
 function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.42) {
   if (!rig || !rig.userData.bones) return;
   const b = rig.userData.bones;
@@ -1254,6 +1412,7 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
   const basePelvisPos = rig.userData.basePelvisPos;
 
   inner.rotation.set(0, 0, 0);
+  if (rig.userData.flinchAmt > 0.01) inner.rotation.x = -0.18 * rig.userData.flinchAmt; // AUDIT-FIX A2: flinch do hitstun
 
   let clipKey = state;
   let isSpin = false;
@@ -1265,12 +1424,21 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
   } else if (!['idle', 'run', 'dash', 'attack', 'attack2', 'attack3', 'jutsu', 'jutsu2', 'ult', 'down', 'charge'].includes(state)) {
     clipKey = 'idle';
   }
+  const _remapDst = SKILL_CLIP_REMAP[heroId + ':' + clipKey];
+  if (_remapDst && (clipKey !== 'dash' || animTimer > 0)) clipKey = _remapDst;
 
   let timeVal = time;
   const isAction = ['attack', 'attack2', 'attack3', 'jutsu', 'jutsu2', 'ult', 'down'].includes(clipKey) || (clipKey === 'dash' && animTimer > 0);
+  // HOLD-POSE (getActionHoldBones) só p/ cast/ataque — NÃO em idle/run/dash/
+  // down/charge: locomoção e a queda precisam da pose do clip mesmo parcial
+  // (down congela no frame final amostrando o clip; charge já tem fallback
+  // p/ idle no sampleAnimationCurve/AUDIT-FIX A1, sem duplicar aqui).
+  const isHoldAction = ['attack', 'attack2', 'attack3', 'jutsu', 'jutsu2', 'ult'].includes(clipKey) || (clipKey === 'dash' && animTimer > 0); // + dash de cast (kawarimi)
+  let _actionProgress = 0; // AUDIT-POSE: frac p/ amostrar o clipe doador na mesma fase
   if (isAction) {
     const duration = animDuration > 0 ? animDuration : (state === 'ult' ? 1.15 : (state === 'jutsu2' ? 0.75 : (state === 'jutsu' ? 0.75 : (state === 'down' ? 1.5 : (state === 'dash' ? 0.35 : 0.42)))));
     const progress = THREE.MathUtils.clamp(1.0 - (animTimer / duration), 0.0, 1.0);
+    _actionProgress = progress;
     const heroAnms = animationsData[heroId] || animationsData['1nrt'];
     const clip = heroAnms ? heroAnms[clipKey] : null;
     const totalClipDuration = clip ? (clip.numFrames / (clip.fps || 24)) : duration;
@@ -1280,17 +1448,16 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
     } else {
       timeVal = progress * totalClipDuration;
     }
-  } else if (clipKey === 'run') {
-    // Fast ground ninja run stride cadence matching movement speed
-    timeVal = time * 1.35;
-  } else if (clipKey === 'dash') {
-    // High speed aerial chakra dash
-    timeVal = time * 1.55;
-  } else if (clipKey === 'charge') {
-    // Authentic chakra charge crouch stance (spk0)
-    timeVal = time * 0.95;
-  } else if (clipKey === 'idle') {
-    timeVal = time * 0.95;
+  } else if (clipKey === 'run' || clipKey === 'dash' || clipKey === 'charge' || clipKey === 'idle') {
+    // AUDIT-FIX A4: fase de locomoção POR RIG acumulada com dt clampado — antes era relógio global
+    // (elapsed*fator): todos os units em sincronia, salto de fase ao trocar de estado.
+    const _lp = rig.userData.locPhases || (rig.userData.locPhases = { idle: 0, run: 0, dash: 0, charge: 0 });
+    const _rdt = rig.userData.locLastT == null ? 0 : Math.max(0, Math.min(0.05, time - rig.userData.locLastT));
+    rig.userData.locLastT = time;
+    const _rate = rig.userData.phaseRate || 1;
+    const _mult = clipKey === 'run' ? 1.35 : (clipKey === 'dash' ? 1.55 : 0.95);
+    _lp[clipKey] = (_lp[clipKey] + _rdt * _mult * _rate) % 3600; // AUDIT-REVIEW P3: wrap da fase (sessão longa)
+    timeVal = _lp[clipKey];
   }
 
   // 0.08s slerp cross-fade state management
@@ -1309,6 +1476,7 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
   rig.userData.lastAnimTime = time;
 
   if (clipKey !== fs.lastClipKey) {
+    fs.duration = clipKey === 'down' ? 0.22 : 0.08; // AUDIT-FIX A5: queda tem blend mais longo (era pop de 0.08s)
     fs.timer = fs.duration;
     fs.lastClipKey = clipKey;
     if (b[1]) fs.prevPelvis.copy(b[1].position);
@@ -1324,6 +1492,12 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
   }
 
   const sample = sampleAnimationCurve(heroId, clipKey, timeVal);
+  const _donorCfg = isAction ? ULT_ARM_DONOR[heroId + ':' + clipKey] : null; // AUDIT-POSE
+  let _donorSample = null;
+  if (_donorCfg) {
+    const _dClip = (animationsData[heroId] || {})[_donorCfg.clip];
+    if (_dClip) _donorSample = sampleAnimationCurve(heroId, _donorCfg.clip, _actionProgress * (_dClip.numFrames / (_dClip.fps || 24)));
+  }
   if (sample && sample.clip) {
     const { clip, f0, f1, alpha, pelvisPos } = sample;
 
@@ -1350,17 +1524,29 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
     }
 
     // 2. Each bone cb (1..19) quaternions [qx, qy, qz, qw] sampled and slerped with crossfade
+    // HOLD-POSE: bones >95% identidade neste clip de ação são pulados (quat
+    // atual intocado). O snapshot prevQuats da transição já capturou a pose
+    // atual — p/ bone em hold ela é a própria pose congelada (fs.prevQuats[cb]
+    // fica como espelho dela e é recapturado na próxima troca, quando o bone
+    // voltar a animar o fade sai da pose mantida, sem snapshot stale); os
+    // demais bones seguem o fade 0.08s/0.22s normalmente.
+    const holdBones = isHoldAction ? getActionHoldBones(clip) : null;
     if (clip.bones) {
       for (let cb = 1; cb <= 19; cb++) {
         if (!b[cb]) continue;
+        const _useDonor = !!(_donorSample && _donorCfg.bones.includes(cb) && _donorSample.clip.bones && _donorSample.clip.bones[String(cb)]); // AUDIT-POSE
+        if (holdBones && holdBones[cb] && !_useDonor) continue; // hold: não sobrescreve (nem via fade) — exceto ossos do doador
         const bKey = String(cb);
-        const arr = clip.bones[bKey];
+        let arr = clip.bones[bKey], _sf0 = f0, _sf1 = f1, _salp = alpha;
+        if (_useDonor) { arr = _donorSample.clip.bones[bKey]; _sf0 = _donorSample.f0; _sf1 = _donorSample.f1; _salp = _donorSample.alpha; }
         if (arr && arr.length > 0) {
-          const q0 = arr[f0] || arr[0];
-          const q1 = arr[f1] || q0;
+          const q0 = arr[_sf0] || arr[0];
+          const q1 = arr[_sf1] || q0;
           _q0.set(q0[0], q0[1], q0[2], q0[3]);
           _q1.set(q1[0], q1[1], q1[2], q1[3]);
-          _qTarget.slerpQuaternions(_q0, _q1, alpha);
+          _qTarget.slerpQuaternions(_q0, _q1, _salp);
+          // AUDIT: track intermitente (bone identidade em parte dos frames, ex. 1hnt jutsu2 40%) — frame identidade em ação segura a pose anterior em vez de snap p/ bind (pelvis fora: identidade é facing neutro legítimo)
+          if (isHoldAction && cb !== 1 && Math.abs(_qTarget.x) < 1e-4 && Math.abs(_qTarget.y) < 1e-4 && Math.abs(_qTarget.z) < 1e-4 && Math.abs(_qTarget.w - 1) < 1e-4) continue;
           if (fadeActive) {
             b[cb].quaternion.slerpQuaternions(fs.prevQuats[cb], _qTarget, fadeAlpha);
           } else {
@@ -1375,6 +1561,10 @@ function animateCharacterRig(rig, state, time, animTimer = 0, animDuration = 0.4
       b[i].quaternion.set(0, 0, 0, 1);
     }
   }
+
+  // AUDIT-POSE-SEAL: blend entra/sai do selo conforme o estado charge
+  rig.userData.sealBlend = THREE.MathUtils.clamp((rig.userData.sealBlend || 0) + (clipKey === 'charge' ? frameDt * 5 : -frameDt * 5), 0, 1);
+  if (rig.userData.sealBlend > 0.001) applyChargeSealPose(rig, rig.userData.sealBlend);
 
   if (isSpin) {
     inner.rotation.y = time * 20;
@@ -1416,11 +1606,13 @@ async function selectLobbyHero(heroId) {
   });
 
   document.getElementById('detail-portrait').src = hero.portrait;
+  const _chipAv = document.querySelector('.player-chip-avatar');
+  if (_chipAv) _chipAv.src = hero.portrait; // AUDIT-LOBBY: avatar do chip acompanhava só o nome — ficava no Naruto p/ sempre
   document.getElementById('detail-role').textContent = hero.role || 'Lutador / Rajada';
   document.getElementById('detail-name').textContent = hero.name;
   document.getElementById('detail-title').textContent = hero.title || hero.name;
   const metaEl = document.getElementById('detail-meta');
-  if (metaEl) metaEl.textContent = `${hero.heightCm || 150} cm (Databook) • Dificuldade: ${hero.dif || '—'}`;
+  if (metaEl) metaEl.textContent = `${hero.heightCm ? hero.heightCm + ' cm (Databook)' : 'Databook —'} • Dificuldade: ${hero.dif || '—'}`; // AUDIT-LOBBY: sem heightCm não inventa 150
 
   // Update Stat Meters (Ataque, Defesa, Velocidade, Chakra)
   const sAtk = hero.atk || 4.5, sDef = hero.def || 4.0, sSpd = hero.spd || 4.0, sCk = hero.ck || 5.0;
@@ -1437,10 +1629,10 @@ async function selectLobbyHero(heroId) {
   const vDef = document.getElementById('stat-val-def');
   const vSpd = document.getElementById('stat-val-spd');
   const vCk = document.getElementById('stat-val-ck');
-  if (vAtk) vAtk.textContent = `${sAtk} / 5`;
-  if (vDef) vDef.textContent = `${sDef} / 5`;
-  if (vSpd) vSpd.textContent = `${sSpd} / 5`;
-  if (vCk) vCk.textContent = `${sCk} / 5`;
+  if (vAtk) vAtk.textContent = `${Number(sAtk).toFixed(1)} / 5`; // AUDIT-LOBBY: um decimal sempre ("4.0 / 5", como o default do HTML)
+  if (vDef) vDef.textContent = `${Number(sDef).toFixed(1)} / 5`;
+  if (vSpd) vSpd.textContent = `${Number(sSpd).toFixed(1)} / 5`;
+  if (vCk) vCk.textContent = `${Number(sCk).toFixed(1)} / 5`;
 
   const kit = HERO_KITS[heroId] || HERO_KITS['1nrt'];
   const skillsEl = document.getElementById('detail-skills');
@@ -1495,7 +1687,8 @@ const LOBBY_MODE_UI = {
     blueLabel: 'TIME AZUL • FOLHA (VOCÊ)',
     redLabel: 'TIME VERMELHO • AKATSUKI (IA)',
     vsCaption: 'COMBATE MORTAL 3v3',
-    queueSub: '3/6 prontos • 00:08',
+    queueSub: '3/6 prontos', // AUDIT-LOBBY: sem tempo fixo — o mm:ss é cronômetro real (lobbyQueueStart)
+    queueLabel: 'FILA ABERTA',
     ctaSub: '6 ninjas 3D • Meta 15 abates'
   },
   dm_legacy_5v5: {
@@ -1506,7 +1699,8 @@ const LOBBY_MODE_UI = {
     blueLabel: 'TIME AZUL • FOLHA (VOCÊ)',
     redLabel: 'TIME VERMELHO • AKATSUKI (IA)',
     vsCaption: 'COMBATE MORTAL 5v5',
-    queueSub: '5/10 prontos • 00:12',
+    queueSub: '5/10 prontos', // AUDIT-LOBBY: idem 3v3
+    queueLabel: 'FILA ABERTA',
     ctaSub: '10 ninjas 3D • Arena Exame Chūnin'
   },
   br_vila: {
@@ -1518,6 +1712,7 @@ const LOBBY_MODE_UI = {
     redLabel: 'COMPETIDORES (6–10) • SOLO',
     vsCaption: 'TODOS CONTRA TODOS',
     queueSub: '10/10 solo • Vila Konoha',
+    queueLabel: 'SALA ABERTA',
     ctaSub: '10 ninjas solo • Vila Konoha'
   },
   training: {
@@ -1529,13 +1724,18 @@ const LOBBY_MODE_UI = {
     redLabel: 'INSTRUTOR & ALVOS (CAMPO 3)',
     vsCaption: 'TESTE DOS SINOS 鈴',
     queueSub: 'Solo • Sem tempo limite',
+    queueLabel: 'CAMPO ABERTO',
     ctaSub: 'Campo de Treinamento 3 • Sinos 鈴'
   }
 };
 
+let lobbyQueueStart = performance.now(); // AUDIT-LOBBY: cronômetro da fila (antes strings fixas "00:08"/"00:12" que nunca contavam)
+let lobbyQueueTickerStarted = false;
+
 function selectLobbyMode(modeId) {
   if (!modeId || !MATCH_CONFIGS[modeId]) return selectedModeId;
   selectedModeId = modeId;
+  const cfg = MATCH_CONFIGS[modeId];
 
   document.querySelectorAll('#mode-picker .mode-chip').forEach(c => {
     const isSel = c.dataset.mode === modeId;
@@ -1560,10 +1760,33 @@ function selectLobbyMode(modeId) {
   const vsCaptionEl = document.querySelector('#lobby-screen .vs-caption');
   if (vsCaptionEl) vsCaptionEl.textContent = ui.vsCaption;
 
+  // AUDIT-LOBBY: rótulos "FILA ABERTA" (x2) eram estáticos e mentiam no treino ("FILA ABERTA / Solo • Sem tempo limite")
+  const _qLabel = ui.queueLabel || 'FILA ABERTA';
+  const _qsEl = document.querySelector('#lobby-screen .squad-panel .queue-state');
+  if (_qsEl && _qsEl.lastChild) _qsEl.lastChild.textContent = _qLabel;
+  const _qStrong = document.querySelector('#lobby-screen .queue-status strong');
+  if (_qStrong) _qStrong.textContent = _qLabel;
+  if (typeof renderArenaPicker === 'function') renderArenaPicker(); // AUDIT-LOBBY: sufixo dos arena chips segue o modo
+
   const queueSubEl = document.querySelector('#lobby-screen .queue-status small');
+  lobbyQueueStart = performance.now(); // AUDIT-LOBBY: troca de modo zera o cronômetro da fila
   if (queueSubEl) queueSubEl.textContent = ui.queueSub;
+  if (!lobbyQueueTickerStarted) { // AUDIT-LOBBY: ticker único do mm:ss (só DM tem fila com tempo)
+    lobbyQueueTickerStarted = true;
+    setInterval(() => {
+      const el = document.querySelector('#lobby-screen .queue-status small');
+      if (!el) return;
+      const c = MATCH_CONFIGS[selectedModeId];
+      if (!c || c.mode !== 'dm') return;
+      const ready = (LOBBY_MODE_UI[selectedModeId] || {}).queueSub || '';
+      const s = Math.floor((performance.now() - lobbyQueueStart) / 1000);
+      el.textContent = `${ready} • ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }, 500);
+  }
   const ctaSubEl = document.querySelector('#btn-start-match small');
-  if (ctaSubEl) ctaSubEl.textContent = ui.ctaSub;
+  if (ctaSubEl) ctaSubEl.textContent = (cfg.mode === 'dm')
+    ? `${(cfg.teamSize || 3) * 2} ninjas 3D • ${(ARENA.label || ARENA.id || '').split('(')[0].trim()}` // AUDIT-LOBBY: arena REAL selecionada (antes "Arena Exame Chūnin" fixa até trocando de mapa)
+    : ui.ctaSub;
 
   updateLobbyTeamsPreview(selectedHeroId || '1nrt');
   return selectedModeId;
@@ -1614,6 +1837,36 @@ function updateLobbyTeamsPreview(playerHeroId) {
     blueHeroes.map((h, idx) => squadSlot(h, idx, 'blue')).join('');
   document.getElementById('lobby-red-team').innerHTML =
     redHeroes.map((h, idx) => squadSlot(h, idx, 'red')).join('');
+  updateLobbyChatPreview(); // AUDIT-LOBBY: chat acompanha modo + herói selecionado
+}
+
+function updateLobbyChatPreview() { // AUDIT-LOBBY: chat do esquadrão POR MODO — antes falantes/texto fixos ("5 de 10 ninjas", Kakashi/Sakura) até no treino/BR
+  const cfg = MATCH_CONFIGS[selectedModeId] || MATCH_CONFIGS.dm_3v3;
+  const sysEl = document.getElementById('chat-system-line');
+  if (!sysEl) return;
+  const headEl = document.querySelector('.squad-chat-head');
+  const nameEls = [document.getElementById('chat-speaker-1'), document.getElementById('chat-speaker-2')];
+  const lineEls = [document.getElementById('chat-line-1'), document.getElementById('chat-line-2')];
+  const others = (Array.isArray(rosterMeta) ? rosterMeta : []).filter(h => h.id !== (selectedHeroId || '1nrt'));
+  const first = (h, fb) => (h && h.name) ? String(h.name).split(' ')[0] : fb;
+  let head, s1, l1, s2, l2, sys;
+  if (cfg.mode === 'training') {
+    head = 'NOTAS DO CAMPO'; s1 = 'Kakashi'; l1 = 'Ataque com tudo — cronometro seu dano.';
+    s2 = 'Campo 3'; l2 = 'Bonecos não revidam: meça combos e sinos 鈴.'; sys = 'Treino solo — sem fila, sem relógio.';
+  } else if (cfg.mode === 'br') {
+    head = 'CHAT DA SALA'; s1 = first(others[4], 'Sasuke'); l1 = 'Bora cair no centro da vila.';
+    s2 = first(others[5], 'Sakura'); l2 = 'A zona 結界 não perdoa — andem vivos.'; sys = 'Sala cheia: 10 ninjas solo na Vila.';
+  } else {
+    const ts = cfg.teamSize || 3;
+    head = 'CHAT DO ESQUADRÃO'; s1 = first(others[0], 'Sasuke'); l1 = 'Vamos abrir com formação de reconhecimento.';
+    s2 = first(others[1], 'Sakura'); l2 = 'Eu cubro a linha de frente.'; sys = `Buscando partida... ${ts} de ${ts * 2} ninjas prontos.`;
+  }
+  if (headEl) headEl.textContent = head;
+  if (nameEls[0]) nameEls[0].textContent = s1;
+  if (nameEls[1]) nameEls[1].textContent = s2;
+  if (lineEls[0]) lineEls[0].textContent = ' ' + l1;
+  if (lineEls[1]) lineEls[1].textContent = ' ' + l2;
+  sysEl.textContent = sys;
 }
 
 // ============================================================================
@@ -1843,6 +2096,7 @@ async function applyArena(arenaId, opts = {}) {
   if (!entry) {
     // Fall back to the legacy single-map stage and the tuned Konoha numbers.
     ARENA = Object.assign({}, ARENA_DEFAULTS, { id: ARENA_DEFAULTS.id });
+    ARENA.occluders = null; // nao herda o grid de oclusao de uma arena anterior
     return ARENA;
   }
 
@@ -1882,7 +2136,7 @@ async function applyArena(arenaId, opts = {}) {
   const mapAsset = (entry.mapMobile && window.__DEVICE && window.__DEVICE.isMobile) ? entry.mapMobile : entry.map;
   if (mapAsset) {
     try {
-      const res = await fetch(`assets/${mapAsset}?v=11`).then(r => r.json());
+      const res = await fetch(`assets/${mapAsset}?v=13`).then(r => r.json());
       if (res && res.meshes) {
         // PV3.2: telemetria de qual variante entrou (full vs .mobile.json)
         window.__ARENA_LOADED = { asset: String(mapAsset), meshes: res.meshes.length,
@@ -1893,6 +2147,8 @@ async function applyArena(arenaId, opts = {}) {
         if (cachedStageGroup) disposeStageGroup(cachedStageGroup, keepUrls);
         cachedStageGroup = null;
         stage3DData = res;
+        // Mapa com grid de oclusao assado (vila): camera nao entra nas casas.
+        ARENA.occluders = decodeArenaOccluders(res);
       }
     } catch (e) {
       console.warn('falha ao carregar o mapa da arena; mantendo o palco anterior', entry.id, e);
@@ -1959,11 +2215,13 @@ function renderArenaPicker() {
   if (!host) return;
   if (!arenasCatalog.length) { host.style.display = 'none'; return; }
   host.style.display = '';
+  const _pcfg = MATCH_CONFIGS[selectedModeId] || {}; // AUDIT-LOBBY: sufixo segue o modo (antes "· 5v5" fixo até no 3v3 default)
+  const _pSuffix = _pcfg.mode === 'br' ? '10 ninjas solo' : (_pcfg.mode === 'training' ? 'Treino 3D' : `${(_pcfg.teamSize || 3) * 2} ninjas`);
   host.innerHTML = arenasCatalog.map(a => `
     <button class="arena-chip${a.id === selectedArenaId ? ' selected' : ''}"
             data-arena="${a.id}" type="button">
       <span class="arena-chip-name">${a.label || a.id}</span>
-      <span class="arena-chip-meta">${a.shape === 'circle' ? 'Arena circular' : 'Arena aberta'} · 5v5</span>
+      <span class="arena-chip-meta">${a.shape === 'circle' ? 'Arena circular' : (a.shape === 'box' ? 'Arena retangular' : 'Arena aberta')} · ${_pSuffix}</span>
     </button>
   `).join('');
   host.querySelectorAll('.arena-chip').forEach(btn => {
@@ -1989,12 +2247,23 @@ let collectionFilter = 'ALL';
 let matchRecorded = false;
 
 function loadProfileData() {
-  const fallback = { matches: 0, wins: 0, losses: 0, ties: 0, kills: 0, deaths: 0, assists: 0, history: [], arenas: [], sound: true, volume: 0.85, quality: 'high', juice: true, music: true, musicVol: 0.55, sfxVol: 0.85 };
+  const fallback = { name: 'Shinobi_117', matches: 0, wins: 0, losses: 0, ties: 0, kills: 0, deaths: 0, assists: 0, history: [], arenas: [], sound: true, volume: 0.85, quality: 'high', juice: true, music: true, musicVol: 0.55, sfxVol: 0.85 };
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return { ...fallback, ...parsed, history: Array.isArray(parsed.history) ? parsed.history : [] };
+    const merged = { ...fallback, ...parsed, history: Array.isArray(parsed.history) ? parsed.history : [] };
+    // AUDIT-LOBBY: fonte ÚNICA de volume (volume vs sfxVol brigavam entre PERFIL e AJUSTES — o último a renderizar vencia)
+    const _vol = Number(merged.volume ?? merged.sfxVol);
+    merged.volume = Number.isFinite(_vol) ? Math.max(0, Math.min(1, _vol)) : 0.85;
+    merged.sfxVol = merged.volume;
+    // AUDIT-LOBBY: sanitiza numéricos (storage adulterado/legado gerava NaN% em XP/barras)
+    for (const k of ['matches', 'wins', 'losses', 'ties', 'kills', 'deaths', 'assists', 'xp', 'level', 'ryo', 'coins', 'musicVol']) {
+      const n = Number(merged[k]);
+      merged[k] = Number.isFinite(n) ? n : (fallback[k] ?? 0);
+    }
+    if (typeof merged.name !== 'string' || !merged.name.trim()) merged.name = fallback.name;
+    return merged;
   } catch (err) {
     return fallback;
   }
@@ -2094,6 +2363,7 @@ function renderProgressUI(data) {
   const fill = document.getElementById('profile-xp-fill');
   if (fill) fill.style.width = `${Math.round((st.into / st.need) * 100)}%`;
   setText('lobby-ryo', (d.coins || 0).toLocaleString('pt-BR'));
+  setText('lobby-name', d.name || 'Shinobi_117'); // AUDIT-LOBBY: nome do chip tinha dono nenhum no JS (placeholder eterno)
   setText('profile-ryo', (d.coins || 0).toLocaleString('pt-BR'));
   const lvlChip = document.getElementById('lobby-level');
   if (lvlChip) lvlChip.textContent = `Nível ${st.lvl} • Konoha`;
@@ -2198,7 +2468,8 @@ const ARENA_AREA_LABELS = {
   AREA_DEATH: 'VALE DO FIM',
   AREA_FOREST: 'FLORESTA',
   AREA_WILD: 'ESTÁDIO',
-  AREA_YAGURA: 'YAGURA'
+  AREA_YAGURA: 'YAGURA',
+  AREA_KONOHA_ACT: 'VILA' // AUDIT-LOBBY: área da sa00z (BR) caía no fallback genérico "ARENA"
 };
 
 function updateCollectionLabel() {
@@ -2206,7 +2477,7 @@ function updateCollectionLabel() {
   const label = document.getElementById('collection-selected-label');
   if (label) label.textContent = hero ? `Selecionado: ${hero.name}` : 'Selecione um ninja';
   const btn = document.getElementById('btn-collection-play');
-  if (btn) btn.textContent = hero ? `JOGAR COM ${hero.name.split(' ')[0].toUpperCase()}` : 'JOGAR COM ESTE NINJA';
+  if (btn) btn.textContent = hero ? `USAR ${hero.name.split(' ')[0].toUpperCase()} E IR AO LOBBY` : 'USAR ESTE NINJA E IR AO LOBBY'; // AUDIT-LOBBY: o botão só navega p/ a página JOGAR — o rótulo agora diz isso (antes "JOGAR COM X" prometia partida)
 }
 
 function renderCollectionPage() {
@@ -2216,6 +2487,10 @@ function renderCollectionPage() {
     grid.innerHTML = '<p class="collection-hint">Carregando databook...</p>';
     return;
   }
+  // AUDIT-LOBBY: contagens da coleção eram "10" fixas no HTML (roster real = 12, sem filtro de unlock)
+  const _ccEl = document.getElementById('collection-count'); if (_ccEl) _ccEl.textContent = String(rosterMeta.length);
+  const _ctEl = document.getElementById('collection-total'); if (_ctEl) _ctEl.textContent = String(rosterMeta.length);
+  const _ciEl = document.getElementById('collection-intro-count'); if (_ciEl) _ciEl.textContent = String(rosterMeta.length);
 
   const roles = ['ALL', ...new Set(rosterMeta.map(heroRoleKey))];
   const filters = document.getElementById('collection-filters');
@@ -2267,6 +2542,8 @@ function renderArenaPage() {
   if (!grid) return;
   if (!arenasCatalog.length) {
     grid.innerHTML = '<p class="collection-hint">Carregando arenas...</p>';
+    const _acEmpty = document.getElementById('arena-page-count'); // AUDIT-LOBBY: sem catálogo, rodapé não fica com número velho mentindo
+    if (_acEmpty) _acEmpty.textContent = '—';
     return;
   }
 
@@ -2281,8 +2558,8 @@ function renderArenaPage() {
           <span class="arena-card-name">${a.label || a.id}</span>
           <span class="arena-card-sub">${area} · ${layout} · raio ${a.radius || '—'} m</span>
           <span class="arena-card-chips">
-            <span class="arena-chip-mini">${a.meshes || 0} meshes</span>
-            <span class="arena-chip-mini">${Math.round((a.tris || 0) / 1000)}k tris</span>
+            <span class="arena-chip-mini">${a.meshes != null ? a.meshes : '—'} meshes</span>
+            <span class="arena-chip-mini">${a.tris != null ? Math.round(a.tris / 1000) + 'k tris' : '— tris'}</span>
           </span>
         </span>
       </button>
@@ -2367,9 +2644,10 @@ function renderProfilePage() {
   const _pmv = document.getElementById('pref-music-vol');
   if (_pmv) _pmv.value = Math.round((data.musicVol != null ? data.musicVol : 0.55) * 100);
   const _psv = document.getElementById('pref-sfx-vol');
-  if (_psv) _psv.value = Math.round((data.sfxVol != null ? data.sfxVol : 0.85) * 100);
-  AUTH_SFX.volume = data.sfxVol != null ? data.sfxVol : 0.85;
+  if (_psv) _psv.value = Math.round((data.volume ?? 0.85) * 100); // AUDIT-LOBBY: fonte única `volume` (sfxVol legado só é lido no load)
+  AUTH_SFX.volume = data.volume ?? 0.85;
   MUSIC.applySettings();
+  setText('profile-name', data.name || 'Shinobi_117');
 
   let streak = 0;
   for (const m of data.history) {
@@ -2382,7 +2660,7 @@ function renderProfilePage() {
 
   const heroCounts = {};
   data.history.forEach(m => { if (m.hero) heroCounts[m.hero] = (heroCounts[m.hero] || 0) + 1; });
-  const favId = Object.keys(heroCounts).sort((a, b) => heroCounts[b] - heroCounts[a])[0];
+  const favId = progFavHeroId(data) || Object.keys(heroCounts).sort((a, b) => heroCounts[b] - heroCounts[a])[0]; // AUDIT-LOBBY: mesmo critério da missão diária (heroUse vitalício); histórico recente só como fallback
   const favHero = rosterMeta.find(h => h.id === favId);
   setText('profile-fav', favHero ? favHero.name.split(' ')[0] : '—');
 
@@ -2444,6 +2722,31 @@ function initLobbyNav() {
     });
   }
 
+  // AUDIT-LOBBY: chat do esquadrão FUNCIONAL (antes: div morta "PRESSIONE ENTER" sem input nem handler)
+  const chatInput = document.getElementById('chat-input');
+  if (chatInput) {
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.stopPropagation();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      const ul = document.querySelector('.chat-lines');
+      if (ul) {
+        const li = document.createElement('li');
+        const b = document.createElement('b'); b.textContent = 'Você';
+        li.appendChild(b); li.appendChild(document.createTextNode(' ' + text));
+        ul.appendChild(li);
+        while (ul.children.length > 6) ul.removeChild(ul.firstElementChild);
+      }
+      chatInput.value = '';
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || matchActive || document.activeElement === chatInput) return;
+      const lobby = document.getElementById('lobby-screen');
+      if (lobby && lobby.classList.contains('active')) { e.preventDefault(); chatInput.focus(); }
+    });
+  }
+
   const prefSound = document.getElementById('pref-sound');
   if (prefSound) {
     prefSound.addEventListener('change', () => {
@@ -2467,8 +2770,12 @@ function initLobbyNav() {
   });
   const prefSfxVol = document.getElementById('pref-sfx-vol');
   if (prefSfxVol) prefSfxVol.addEventListener('input', () => {
-    const d = loadProfileData(); d.sfxVol = prefSfxVol.value / 100; saveProfileData(d);
-    AUTH_SFX.volume = d.sfxVol;
+    // AUDIT-LOBBY: grava na fonte única `volume` e sincroniza o slider de AJUSTES na hora
+    const d = loadProfileData(); const v = Math.max(0, Math.min(1, prefSfxVol.value / 100));
+    d.volume = v; d.sfxVol = v; saveProfileData(d);
+    AUTH_SFX.volume = v;
+    const _ajV = document.getElementById('aj-volume'); if (_ajV) _ajV.value = Math.round(v * 100);
+    const _ajL = document.getElementById('aj-volume-label'); if (_ajL) _ajL.textContent = Math.round(v * 100) + '%';
   });
 
   const btnReset = document.getElementById('btn-profile-reset');
@@ -2489,6 +2796,15 @@ function initLobbyNav() {
       btnReset.textContent = 'RESETAR';
       try { localStorage.removeItem(PROFILE_KEY); } catch (err) { /* storage blocked */ }
       renderProfilePage();
+      // AUDIT-LOBBY: reset reaplica AJUSTES também (antes os controles de lá ficavam com valores velhos e o estado real divergia)
+      const _rd = loadProfileData();
+      const _ajS = document.getElementById('aj-sound'); if (_ajS) _ajS.checked = _rd.sound !== false;
+      const _ajJ = document.getElementById('aj-juice'); if (_ajJ) _ajJ.checked = _rd.juice !== false;
+      JUICE.enabled = _rd.juice !== false;
+      const _ajV2 = document.getElementById('aj-volume'); if (_ajV2) _ajV2.value = Math.round((_rd.volume ?? 0.85) * 100);
+      const _ajL2 = document.getElementById('aj-volume-label'); if (_ajL2) _ajL2.textContent = Math.round((_rd.volume ?? 0.85) * 100) + '%';
+      const _qPill = document.getElementById('aj-q-' + (_rd.quality || 'high')); // handler reaplica pixelRatio + classes
+      if (_qPill) _qPill.click();
     });
   }
 
@@ -2537,6 +2853,8 @@ function initAjustes() {
       const v = Math.max(0, Math.min(1, Number(ajVol.value) / 100));
       if (typeof AUTH_SFX !== 'undefined') AUTH_SFX.volume = v;
       if (ajVolLabel) ajVolLabel.textContent = Math.round(v * 100) + '%';
+      const _prefV = document.getElementById('pref-sfx-vol'); // AUDIT-LOBBY: sincroniza o slider do PERFIL (mesma chave `volume`)
+      if (_prefV) _prefV.value = Math.round(v * 100);
     });
     ajVol.addEventListener('change', () => persistPatch({ volume: Math.max(0, Math.min(1, Number(ajVol.value) / 100)) }));
   }
@@ -2571,19 +2889,24 @@ function buildMOBA3DArena() {
   arenaGroup.add(leafParticlesGroup);
 
   // 2. Subtle MOBA Tactical Lane Overlay & Central Scroll Shrine Objective
-  const shrineBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.0, 6.0, 0.5, 24),
-    new THREE.MeshLambertMaterial({ color: 0x334155 })
-  );
-  shrineBase.position.set(0, 0.28, 0);
-  arenaGroup.add(shrineBase);
+  // AUDIT-MAPAS: props de partida só existem EM partida — no lobby o orbe (0,2.8,0) sentava no pedestal e virava um blob amarelo atrás do herói
+  shrineOrb = null;
+  shrineCooldown = 0; // AUDIT-REVIEW P2: cooldown do shrine não vaza entre partidas
+  if (matchActive) {
+    const shrineBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.0, 6.0, 0.5, 24),
+      new THREE.MeshLambertMaterial({ color: 0x334155 })
+    );
+    shrineBase.position.set(0, 0.28, 0);
+    arenaGroup.add(shrineBase);
 
-  shrineOrb = new THREE.Mesh(
-    new THREE.OctahedronGeometry(1.4, 1),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 })
-  );
-  shrineOrb.position.set(0, 2.8, 0);
-  arenaGroup.add(shrineOrb);
+    shrineOrb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.4, 1),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    shrineOrb.position.set(0, 2.8, 0);
+    arenaGroup.add(shrineOrb);
+  }
 
   // 3. Blue & Red Base Sanctuaries, placed from the active arena config
   const createBaseSanctuary = (x, z, colorHex) => {
@@ -2602,7 +2925,7 @@ function buildMOBA3DArena() {
     ring.position.set(x, 0.48, z);
     arenaGroup.add(ring);
   };
-  if (activeMatchCfg.mode !== 'br') { // PV2: BR nao tem bases — a vila e' o mapa
+  if (matchActive && activeMatchCfg.mode !== 'br') { // PV2: BR nao tem bases — a vila e' o mapa (+ AUDIT-MAPAS: só em partida)
     createBaseSanctuary(basePos('blue').x, basePos('blue').z, 0x3b82f6);
     createBaseSanctuary(basePos('red').x, basePos('red').z, 0xef4444);
   }
@@ -2930,10 +3253,17 @@ async function startMatch(configId, draft = null) {
   matchTimeRemaining = CFG.time;
   matchOvertime = false; // T5
   matchSuddenDeath = false; // T5
+  const _isTrainingMatch = CFG.mode === 'training';
   const _goalEl = document.querySelector('.match-goal-txt');
-  if (_goalEl) _goalEl.textContent = CFG.mode === 'training' ? 'TREINO LIVRE · CAMPO 3' : (CFG.killTarget != null ? `META: ${CFG.killTarget} ABATES` : 'SOBREVIVA · ÚLTIMO DE PÉ'); // PV2: BR nao tem meta de abates // W-TRN
+  if (_goalEl) {
+    _goalEl.textContent = _isTrainingMatch ? 'TREINO LIVRE · CAMPO 3' : (CFG.killTarget != null ? `META: ${CFG.killTarget} ABATES` : 'SOBREVIVA · ÚLTIMO DE PÉ'); // PV2: BR nao tem meta de abates // W-TRN
+    _goalEl.style.display = _isTrainingMatch ? 'none' : '';
+  }
   const _mtReset = document.getElementById('match-timer');
-  if (_mtReset) _mtReset.classList.remove('overtime', 'sudden');
+  if (_mtReset) {
+    _mtReset.classList.remove('overtime', 'sudden');
+    _mtReset.style.display = _isTrainingMatch ? 'none' : ''; // W-TRN: sem relógio no treino (o painel 訓練 já mostra as métricas)
+  }
   projectiles = [];
   vfxList = [];
   for (const c of shadowClones) { try { arenaGroup.remove(c.mesh); } catch (e) {} } // SPP
@@ -3131,12 +3461,14 @@ function playMatchIntro(blueRoster, redRoster) {
   const blueSlots = document.getElementById('intro-blue-slots');
   const redSlots = document.getElementById('intro-red-slots');
   const countDigit = document.getElementById('intro-count-digit');
+  let _introDone = false;
   const finishIntro = () => {
+    if (_introDone) return; _introDone = true; // AUDIT: idempotente (watchdog + onComplete)
     if (introEl) { introEl.classList.remove('show'); introEl.classList.add('hidden'); }
-    showBanner(activeMatchCfg.mode === 'br' ? 'REALEZA NA VILA INICIADO! SOBREVIVA — ÚLTIMO DE PÉ VENCE' : activeMatchCfg.mode === 'training' ? '訓練 CAMPO DE TREINAMENTO — MEÇA SEU DANO, TESTE COMBOS E ENFRENTE O TESTE DOS SINOS' : `${activeMatchCfg.label} EM ${ARENA.label.toUpperCase()} INICIADO! META: ${activeMatchCfg.killTarget} ABATES`);
+    showModeStartBanner(); // AUDIT-HUD: banner de abertura por modo (antes: frase única genérica, mesma pill p/ tudo)
   };
   if (!introEl || !blueSlots || !redSlots) {
-    showBanner(activeMatchCfg.mode === 'br' ? 'REALEZA NA VILA INICIADO! SOBREVIVA — ÚLTIMO DE PÉ VENCE' : activeMatchCfg.mode === 'training' ? '訓練 CAMPO DE TREINAMENTO — MEÇA SEU DANO, TESTE COMBOS E ENFRENTE O TESTE DOS SINOS' : `${activeMatchCfg.label} EM ${ARENA.label.toUpperCase()} INICIADO! META: ${activeMatchCfg.killTarget} ABATES`);
+    showModeStartBanner();
     return;
   }
   const fillSlots = (container, roster) => {
@@ -3146,6 +3478,14 @@ function playMatchIntro(blueRoster, redRoster) {
   };
   fillSlots(blueSlots, blueRoster);
   fillSlots(redSlots, redRoster);
+  // AUDIT-HUD: rótulos da intro POR MODO — antes "KONOHA × RIVAIS" fixo até no BR solo (1×9) e no treino (1×0 vazio)
+  const _introMode = activeMatchCfg.mode;
+  introEl.classList.toggle('intro-training', _introMode === 'training');
+  introEl.classList.toggle('intro-br', _introMode === 'br');
+  const _blueLbl = introEl.querySelector('.intro-blue .intro-team-label');
+  const _redLbl = introEl.querySelector('.intro-red .intro-team-label');
+  if (_blueLbl) _blueLbl.textContent = _introMode === 'br' ? 'VOCÊ · SOLO' : (_introMode === 'training' ? 'CAMPO DE TREINAMENTO' : 'KONOHA');
+  if (_redLbl) _redLbl.textContent = _introMode === 'br' ? `${(redRoster || []).length} RIVAIS SOLO` : 'RIVAIS';
   if (countDigit) {
     renderSkinDigits(countDigit, '');
     countDigit.style.display = 'none';
@@ -3182,6 +3522,8 @@ function playMatchIntro(blueRoster, redRoster) {
   const slots = introEl.querySelectorAll('.intro-slot');
   const tl = gsapLib.timeline({ onComplete: finishIntro });
   introTl = tl;
+  // AUDIT: watchdog de parede — GSAP lagSmoothing dilata a timeline sem bound em fps baixo (intro vista grudada >20s em aba lenta); 2.6swall força o fim (progress(1) dispara callbacks na ordem)
+  introTimers.push(setTimeout(() => { if (introTl === tl) { try { tl.progress(1); } catch (e) {} finishIntro(); } }, 2600));
   tl.fromTo(blue, { x: -90, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: 'back.out(1.5)' }, 0);
   tl.fromTo(red, { x: 90, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: 'back.out(1.5)' }, 0);
   tl.fromTo(slots, { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2.4)', stagger: 0.07 }, 0.35);
@@ -3228,6 +3570,11 @@ function showStreakBanner(unit) {
 
 const SKIN_URL = 'assets/ui/skin/';
 let skinManifest = null;
+const SKIN_DIGIT_DATA = Object.create(null); // key 'd0'..'d9' (HUD) / 'c0'..'c4' (combo) -> data URL
+function skinDigitSrc(ch, combo) {
+  const key = (combo ? 'c' : 'd') + ch;
+  return SKIN_DIGIT_DATA[key] || `${SKIN_URL}${combo && ch <= '4' ? 'combo_digit_' : 'digit_'}${ch}.png`;
+}
 let matchClockText = '05:00';
 let lastRenderedClock = '';
 
@@ -3250,7 +3597,7 @@ function renderSkinDigits(el, text) {
     [...value].forEach((ch, i) => {
       const node = el.children[i];
       if (ch >= '0' && ch <= '9') {
-        const src = `${SKIN_URL}digit_${ch}.png`;
+        const src = skinDigitSrc(ch);
         if (node.getAttribute('src') !== src) {
           node.src = src;
           node.dataset.digit = ch;
@@ -3270,7 +3617,7 @@ function renderSkinDigits(el, text) {
       digit.className = 'skin-digit';
       digit.dataset.digit = ch;
       digit.alt = ch;
-      digit.src = `${SKIN_URL}digit_${ch}.png`;
+      digit.src = skinDigitSrc(ch);
       el.appendChild(digit);
     } else if (ch === ':') {
       const sep = document.createElement('span');
@@ -3310,6 +3657,22 @@ function loadSkinManifest() {
     .then(data => {
       skinManifest = (data && typeof data === 'object') ? data : {};
       document.documentElement.style.setProperty('--skin-has-manifest', '1');
+      // AUDIT-EXCEL: dígitos do HUD viram data URL uma única vez no boot.
+      // Elimina requisição por dígito e os ERR_ABORTED quando placar/tempo trocam o src do <img>.
+      const preload = [];
+      for (let i = 0; i <= 9; i++) preload.push(['d' + i, `digit_${i}.png`]);
+      for (let i = 0; i <= 4; i++) preload.push(['c' + i, `combo_digit_${i}.png`]);
+      for (const [key, file] of preload) {
+        fetch(SKIN_URL + file)
+          .then(res => (res.ok ? res.blob() : Promise.reject(new Error(`HTTP ${res.status}`))))
+          .then(blob => new Promise((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => { SKIN_DIGIT_DATA[key] = String(fr.result); resolve(); };
+            fr.onerror = reject;
+            fr.readAsDataURL(blob);
+          }))
+          .catch(() => { /* mantém fallback por URL */ });
+      }
       console.info(`[skin] manifesto carregado: ${Object.keys(skinManifest).length} assets de skin`);
     })
     .catch(() => {
@@ -3341,7 +3704,7 @@ function renderComboDigits(el, text) {
       digit.className = 'skin-combo-digit';
       digit.dataset.digit = ch;
       digit.alt = ch;
-      digit.src = `${SKIN_URL}combo_digit_${ch}.png`;
+      digit.src = skinDigitSrc(ch, ch <= '4'); // AUDIT-EXCEL: combo_digit_5..9 não existem no APK → fallback digit_5..9 (mesma altura 40px)
       el.appendChild(digit);
     } else {
       el.appendChild(document.createTextNode(ch));
@@ -3387,7 +3750,13 @@ function setupHUDPlayerInfo(hero) {
   }
   const subTag = document.querySelector('.hud-brand-pill .nuba-sub-tag');
   if (subTag && activeMatchCfg) {
-    subTag.textContent = activeMatchCfg.mode === 'br' ? 'SOLO BR' : (activeMatchCfg.mode === 'training' ? 'TREINO' : (activeMatchCfg.teamSize === 3 ? '3v3 ARENA' : '5v5 MOBA'));
+    const _modeTag = activeMatchCfg.mode === 'br' ? 'SOLO BR' : (activeMatchCfg.mode === 'training' ? 'TREINO' : (activeMatchCfg.teamSize === 3 ? '3v3 ARENA' : '5v5 MOBA'));
+    subTag.textContent = _modeTag;
+    // AUDIT-EXCEL: rótulos do minimapa/placar seguem o modo (antes "5v5" fixo em 3v3/BR/treino)
+    const _miniTag = document.getElementById('minimap-mode-tag');
+    if (_miniTag) _miniTag.textContent = activeMatchCfg.mode === 'br' ? 'BR' : (activeMatchCfg.mode === 'training' ? 'TRN' : (activeMatchCfg.teamSize === 3 ? '3v3' : '5v5'));
+    const _sbTag = document.getElementById('scoreboard-mode-badge');
+    if (_sbTag) _sbTag.textContent = `PLACAR ${_modeTag.replace(' ARENA','').replace(' MOBA','')} SHINOBI`;
   }
   hudComboState.hits = 0;
   hudComboState.dmg = 0;
@@ -3419,14 +3788,46 @@ function renderTopTeamPortraits() {
   }
 }
 
-function showBanner(text, duration = 2100) {
+function showBanner(text, duration = 2100, opts = null) {
   const el = document.getElementById('center-banner');
-  el.textContent = text;
+  if (!el) return;
+  const now = performance.now();
+  // AUDIT-HUD: o banner de abertura do modo tem trava — avisos comuns (kill/shrine/zona)
+  // entram em fila curta em vez de atropelar o título do modo nos primeiros segundos.
+  if (!opts?.modeBanner && el._modeLockUntil && now < el._modeLockUntil) {
+    clearTimeout(el._pendingTimer);
+    el._pendingTimer = setTimeout(() => showBanner(text, duration, opts), Math.max(60, el._modeLockUntil - now + 60));
+    return;
+  }
+  clearTimeout(el._pendingTimer);
+  el.className = 'center-banner';
+  if (opts?.modeBanner) {
+    const d = opts.modeBanner;
+    el.classList.add('banner-mode', d.cls);
+    const mk = (cls, txt) => { const s = document.createElement('span'); s.className = cls; s.textContent = txt; el.appendChild(s); };
+    el.textContent = '';
+    mk('banner-kanji', d.kanji); mk('banner-title', d.title); mk('banner-sub', d.sub);
+    el._modeLockUntil = now + duration + 350;
+  } else {
+    el._modeLockUntil = 0;
+    el.textContent = text;
+  }
   el.classList.remove('hidden');
   w7Spring(el, { opacity: [0, 1], scale: [0.94, 1], x: ['-50%', '-50%'], y: ['-50%', '-50%'] },
     { stiffness: 520, damping: 34 }); // W7: pill com spring pop (Motion)
   clearTimeout(el._timer);
-  el._timer = setTimeout(() => el.classList.add('hidden'), duration);
+  el._timer = setTimeout(() => { el.classList.add('hidden'); el._modeLockUntil = 0; }, duration);
+}
+
+function showModeStartBanner() { // AUDIT-HUD: banner de abertura POR MODO (kanji + título + objetivo), acento próprio por modo no CSS
+  const cfg = activeMatchCfg || {};
+  const arena = String((window.ARENA && ARENA.label) || 'ARENA').toUpperCase();
+  let d;
+  if (cfg.mode === 'br') d = { cls: 'mode-br', kanji: '生存', title: 'REALEZA NA VILA', sub: `${arena} · ÚLTIMO DE PÉ VENCE · FUJA DA 結界` };
+  else if (cfg.mode === 'training') d = { cls: 'mode-training', kanji: '訓練', title: 'CAMPO DE TREINAMENTO', sub: 'MEÇA SEU DANO · TESTE COMBOS · ENFRENTE OS SINOS 鈴' };
+  else if (cfg.teamSize === 3) d = { cls: 'mode-3v3', kanji: '合戦', title: 'COMBATE 3v3', sub: `${arena} · META: ${cfg.killTarget} ABATES · 3 MIN` };
+  else d = { cls: 'mode-5v5', kanji: '合戦', title: 'COMBATE 5v5', sub: `${arena} · META: ${cfg.killTarget} ABATES · 5 MIN` };
+  showBanner('', 3000, { modeBanner: d });
 }
 
 const KILL_FEED_JP = {
@@ -3689,6 +4090,8 @@ function buildExtractedVfxMeshGroup(heroId, colorHex, targetScale = 0.08, modelN
   const grp = new THREE.Group();
   grp.scale.set(1, 1, 1);
   grp.userData.baseScale = 1.0;
+  grp.userData.isExtractedVfx = true;
+  grp.userData.vfxModelName = modelName || heroId;
 
   for (const sm of meshesToUse) {
     const geom = new THREE.BufferGeometry();
@@ -3819,8 +4222,8 @@ function spawnVFX(x, y, z, color, radius = 3.5, duration = 0.45, style = 'sphere
   const fallbackModel = style === 'ring' ? '1efc_ring01' : (style === 'pillar' ? '1efc_chakra10a' : '1efc_chakra00');
   const modelToUse = (heroId && activeSkillVfxModel) ? activeSkillVfxModel : fallbackModel;
   const clampedR = Math.min(radius, 5.2);
-  const extGrp = buildExtractedVfxMeshGroup(heroId || 'common', color, clampedR * 0.0032, modelToUse) ||
-                 buildExtractedVfxMeshGroup('common', color, clampedR * 0.0032, fallbackModel);
+  const extGrp = buildExtractedVfxMeshGroup(heroId || 'common', color, clampedR * 0.005, modelToUse) ||
+                 buildExtractedVfxMeshGroup('common', color, clampedR * 0.005, fallbackModel);
   if (extGrp) {
     extGrp.position.set(x, y, z);
     arenaGroup.add(extGrp);
@@ -3908,6 +4311,16 @@ function createRasenganMesh(radius = 1.0, color = 0x00d4ff) {
     ptc.userData.rotSpeed = new THREE.Vector3(0, -16, 12);
     grp.add(ptc);
   }
+  // AUDIT-VIS: núcleo sólido garantido — o mesh extraído aditivo lia como brilho no chão a câmera MOBA;
+  // esfera + miolo branco + PointLight dão silhueta e vazamento de luz legíveis a qualquer distância
+  const _giant = radius >= 2; // AUDIT-VIS: núcleo gigante (ult) não pode estourar a tela somado às demais camadas aditivas
+  const _coreBall = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.15, 20, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: _giant ? 0.32 : 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  _coreBall.material.userData = { baseOpacity: _giant ? 0.32 : 0.85 };
+  grp.add(_coreBall);
+  const _coreWhite = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.55, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: _giant ? 0.45 : 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  _coreWhite.material.userData = { baseOpacity: _giant ? 0.45 : 0.95 };
+  grp.add(_coreWhite);
+  grp.add(new THREE.PointLight(color, _giant ? 12 : 60, 14, 1.8));
   return grp;
 }
 
@@ -4372,6 +4785,16 @@ function spawnSmokePuff(x, y, z, radius = 3.5) {
   }
 }
 
+function spawnUltFlash(x, y, z, color, scale = 9) { // AUDIT-VIS: pop radial de impacto (o estilo 'flash' existia no update mas ninguém spawnava)
+  const mat = new THREE.SpriteMaterial({ map: loadSkillVfxTex('assets/skills/1efc_chakra00.png', 'ultflash'), color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const spr = new THREE.Sprite(mat);
+  spr.position.set(x, y, z);
+  spr.scale.set(scale, scale, 1);
+  spr.userData.baseScale = scale;
+  arenaGroup.add(spr);
+  vfxList.push({ mesh: spr, age: 0, duration: 0.38, style: 'flash' });
+}
+
 function spawnGroundCrackDecal(x, z, radius = 2.8) {
   const crackMesh = buildExtractedVfxMeshGroup('common', 0xd97706, radius * 0.0065, '1efc_grd01') ||
                     buildExtractedVfxMeshGroup('common', 0xd97706, radius * 0.0065, '1efc_brk01_01');
@@ -4458,33 +4881,42 @@ function haptic(pattern) {
 
 function dealDamage(attacker, target, amount, skillName) {
   if (!target || !attacker || !Number.isFinite(amount)) return; // P2 hardening: robustez de API
+  if (matchEnding) return; // AUDIT-FIX M4: placar congelado durante o drama do fim de partida
   if (target.deadTimer > 0) return;
   if (target.spawnShield > 0) { // SPAWN GUARD: imortal perto da propria base
     const _sgp = basePos(target.team);
     if (Math.hypot(target.x - _sgp.x, target.z - _sgp.z) < 16) return;
   }
-  attacker.spawnShield = 0; // atacar quebra a propria protecao
-  const mult = attacker.awakenedTimer > 0 ? 1.35 : 1.0;
-  const dmgRaw = Math.round(amount * mult * (1 + (attacker.level - 1) * 0.08));
+  const isEnv = attacker === target; // AUDIT-EXCEL: dano de ambiente (結界/zona) não é golpe — sem stun, knockback ou crédito de abate
+  if (!isEnv) attacker.spawnShield = 0; // atacar quebra a propria protecao
+  const mult = (!isEnv && attacker.awakenedTimer > 0) ? 1.35 : 1.0;
+  const dmgRaw = Math.round(amount * mult * (1 + ((isEnv ? 1 : attacker.level) - 1) * 0.08));
   const dmg = Math.max(1, Math.round(dmgRaw * HERO_DMG_SCALE * ((HERO_STATS[target.heroId] || HERO_STATS.__d).dr))); // T5 escala global + P2 dano por heroi
   if (TRN.active && attacker.isPlayer && target !== attacker) TRN.recordHit(attacker, target, dmg, skillName); // W-TRN: medição de dano do treino
   if (TRN.active && attacker.isPlayer && target !== attacker) TRN_FLOATT(target, dmg); // W-TRN: numero de dano flutuante
   if (attacker.isPlayer && target !== attacker) recordPlayerComboHit(target, dmg);
+  const _isUltHit = !isEnv && attacker.kit && attacker.kit.r && skillName === attacker.kit.r.name; // AUDIT-VIS
+  if (!TRN.active && target !== attacker && (attacker.isPlayer || target.isPlayer) && !(_isUltHit && attacker.isPlayer)) TRN.spawnFloat(target, dmg); // AUDIT-VIS: número de dano na partida (antes só no treino) — mostra quem pegou
+  if (!TRN.active && _isUltHit && attacker.isPlayer && target !== attacker) TRN_FLOATT(target, dmg); // AUDIT-VIS: impacto do SEU ult com número que persegue o alvo (o float estático não acompanha a cine)
   target.hp = Math.max(0, target.hp - dmg);
 
-  // PV3.3: haptics — levou dano (18ms) > acertou (12ms)
-  if (window.__GOV && window.__GOV.mobile) {
+  // PV3.3: haptics — levou dano (18ms) > acertou (12ms); 結界 não pulsa o celular
+  if (!isEnv && window.__GOV && window.__GOV.mobile) {
     if (target.isPlayer) haptic(18); else if (attacker.isPlayer) haptic(12);
   }
 
   // Assists tracking
-  if (!target.recentAttackers) target.recentAttackers = new Map();
-  target.recentAttackers.set(attacker, performance.now());
+  if (!isEnv) {
+    if (!target.recentAttackers) target.recentAttackers = new Map();
+    target.recentAttackers.set(attacker, performance.now());
+  }
 
-  // Synchronized SFX on damage impact
-  AUTH_SFX.playAt('hit_s', target.x, target.z, { vol: 0.7 }); // W8
-  if (dmg >= 180) AUTH_SFX.playAt(AUTH_SFX.pick('ground_hit', 'ground_hit2'), target.x, target.z, { vol: 0.9, min: 260 }); // W8
-  window.unitVoice(target, dmg >= 180 ? 'dmg_m' : 'dmg_s'); // W5-F2: voz do herói ao levar dano
+  // Synchronized SFX on damage impact (ambiente: só o drain do 結界, sem impacto/grunhido por tick)
+  if (!isEnv) {
+    AUTH_SFX.playAt('hit_s', target.x, target.z, { vol: 0.7 }); // W8
+    if (dmg >= 180) AUTH_SFX.playAt(AUTH_SFX.pick('ground_hit', 'ground_hit2'), target.x, target.z, { vol: 0.9, min: 260 }); // W8
+    window.unitVoice(target, dmg >= 180 ? 'dmg_m' : 'dmg_s'); // W5-F2: voz do herói ao levar dano
+  }
 
   // Cel-shaded impact hit spark burst on damage impact
   // P1 JUICE: hitstop + shake + zoom scaled by damage weight, player
@@ -4493,8 +4925,8 @@ function dealDamage(attacker, target, amount, skillName) {
   const juicePl = units.find(x => x.isPlayer);
   const juiceDist = juicePl ? Math.hypot(target.x - juicePl.x, target.z - juicePl.z) : 999;
   const juiceNear = THREE.MathUtils.clamp(1 - (juiceDist - 14) / 34, 0, 1);
-  const juiceScale = (attacker.isPlayer || target.isPlayer) ? 1 : juiceNear * 0.7;
-  spawnHitSparks(target.x, 2.2, target.z, attacker.awakenedTimer > 0 ? 0xf97316 : 0xfde047, 0.7 + 0.25 * juiceW);
+  const juiceScale = isEnv ? 0 : ((attacker.isPlayer || target.isPlayer) ? 1 : juiceNear * 0.7);
+  if (!isEnv) spawnHitSparks(target.x, 2.2, target.z, attacker.awakenedTimer > 0 ? 0xf97316 : 0xfde047, 0.7 + 0.25 * juiceW);
   if (juiceScale > 0.05) {
     const juiceHs = [0.018, 0.03, 0.052, 0.082][juiceW] * juiceScale;
     if (juiceHs >= 0.012) juiceHitstop(juiceHs);
@@ -4506,9 +4938,11 @@ function dealDamage(attacker, target, amount, skillName) {
   const dx = target.x - attacker.x;
   const dz = target.z - attacker.z;
   const len = Math.hypot(dx, dz) || 1;
-  if (!target.isDummy) { // W-TRN: boneco de treino fica cravado no chao, como os troncos
-    target.x = clampPush(target.x + (dx / len) * 1.4);
-    target.z = clampPush(target.z + (dz / len) * 1.4);
+  if (!target.isDummy && !isEnv) { // W-TRN: boneco de treino fica cravado no chao, como os troncos
+    const _kb = resolveArenaCollision(target.x, target.z,
+      clampPush(target.x + (dx / len) * 1.4), clampPush(target.z + (dz / len) * 1.4));
+    target.x = _kb.x;
+    target.z = _kb.z;
     // Authentic Storm Airborne Launch Parabola on heavy/finisher hits
     const isHeavy = dmg >= 170 || (skillName && (skillName.includes('Rasengan') || skillName.includes('Chidori') || skillName.includes('Kaiten') || skillName.includes('Oukahou') || skillName.includes('Finalizador')));
     if (isHeavy) {
@@ -4522,8 +4956,9 @@ function dealDamage(attacker, target, amount, skillName) {
   // APK HITSTUN (engine de dano do Storm, medido do APK: dmg0f FACE_DAMAGE_NORMAL
   // 21f = 0.35s hit normal / hsta0 hit-stagger 36f = 0.60s hit pesado): alvo VIVO
   // fica preso na reacao — hit novo reinicia (juggle de combo); kawarimi escapa.
-  if (target.hp > 0) {
+  if (target.hp > 0 && !isEnv) {
     target.hitstun = dmg >= 180 ? 0.60 : 0.35;
+    if (dmg >= 180 && !target.isPlayer && !target.isDummy && target.kit) target._wantKawarimi = Math.random() < 0.5; // AUDIT-BOT: reação a dano pesado (CheckReactAttack) — consumida na IA
   }
 
   if (target.hp <= 0) {
@@ -4565,60 +5000,89 @@ function dealDamage(attacker, target, amount, skillName) {
     spawnHitSparks(target.x, 2.0, target.z, 0xff2222, 1.7);
     spawnSoulChakraBurst(target.x, 1.8, target.z, target.team === 'blue' ? 0x38bdf8 : 0xf87171);
 
-    // Attacker progression rewards
-    attacker.kills++;
-    attacker.level = Math.min(10, attacker.level + 1);
-    AUTH_SFX.playAt('level_up', attacker.x, attacker.z, { vol: 0.75 }); // W5: level up posicionado
-    attacker.maxHp += 80;
-    attacker.hp = Math.min(attacker.maxHp, attacker.hp + 250);
-
-    // STREAK: janela de 15s reinicia antes do incremento; vítima zera a dela
-    const killNow = performance.now();
-    attacker.killStreak = (killNow - (attacker.lastKillAt || 0) > 15000) ? 1 : (attacker.killStreak || 0) + 1;
-    attacker.lastKillAt = killNow;
     target.killStreak = 0;
-    if (TRN.active && target.isDummy) TRN.onDummyKO(target, attacker); // W-TRN: sino quando o Kakashi cai
-
-    // Assist attribution: all teammates who damaged target in last 10s
-    const now = performance.now();
-    for (const [recentAttacker, time] of target.recentAttackers.entries()) {
-      if (recentAttacker !== attacker && recentAttacker.team === attacker.team && (now - time) <= 10000) {
-        recentAttacker.assists = (recentAttacker.assists || 0) + 1;
+    if (isEnv) {
+      // AUDIT-EXCEL: morte por 結界 não dá abate/nível/placar a ninguém — só a eliminação
+      if (target.recentAttackers) target.recentAttackers.clear();
+      renderTopTeamPortraits();
+      updateScoreboardTables();
+      if (target.isPlayer) {
+        const deathOverlay = document.getElementById('player-death-overlay');
+        if (deathOverlay) {
+          deathOverlay.classList.remove('hidden');
+          const _noRespawn = activeMatchCfg.respawn == null;
+          const ringEl = deathOverlay.querySelector('.respawn-countdown-ring');
+          const barEl = deathOverlay.querySelector('.death-progress-bar');
+          if (ringEl) ringEl.style.display = _noRespawn ? 'none' : '';
+          if (barEl) barEl.style.display = _noRespawn ? 'none' : '';
+          const hintEl = deathOverlay.querySelector('.death-hint');
+          if (hintEl) hintEl.textContent = _noRespawn ? 'Eliminado — acompanhe a partida até o último de pé.' : 'Renascendo com Chakra total no Santuário de Konoha...';
+          const timerNum = document.getElementById('death-timer-num');
+          if (timerNum && !_noRespawn) renderSkinDigits(timerNum, Math.ceil(activeMatchCfg.respawn != null ? activeMatchCfg.respawn : 6.0));
+          const progressFill = document.getElementById('death-progress-fill');
+          if (progressFill && !_noRespawn) progressFill.style.width = '0%';
+        }
+        showBanner('VOCÊ FOI CONSUMIDO PELA 結界!', 2200);
       }
-    }
-    target.recentAttackers.clear();
+    } else {
+      // Attacker progression rewards
+      attacker.kills++;
+      attacker.level = Math.min(10, attacker.level + 1);
+      AUTH_SFX.playAt('level_up', attacker.x, attacker.z, { vol: 0.75 }); // W5: level up posicionado
+      const _hpBonus = Math.min(80, Math.max(0, 240 - (attacker._killHpBonus || 0))); // AUDIT-FIX M3: teto +240 no snowball de HP por kill
+      attacker._killHpBonus = (attacker._killHpBonus || 0) + _hpBonus;
+      attacker.maxHp += _hpBonus;
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + 250);
 
-    if (attacker.team === 'blue') scoreBlue++;
-    else scoreRed++;
+      // STREAK: janela de 15s reinicia antes do incremento; vítima zera a dela
+      const killNow = performance.now();
+      attacker.killStreak = (killNow - (attacker.lastKillAt || 0) > 15000) ? 1 : (attacker.killStreak || 0) + 1;
+      attacker.lastKillAt = killNow;
+      if (TRN.active && target.isDummy) TRN.onDummyKO(target, attacker); // W-TRN: sino quando o Kakashi cai
 
-    const scoreBlueEl = document.getElementById('score-blue');
-    if (scoreBlueEl) renderSkinDigits(scoreBlueEl, scoreBlue);
-    const scoreRedEl = document.getElementById('score-red');
-    if (scoreRedEl) renderSkinDigits(scoreRedEl, scoreRed);
-
-    renderTopTeamPortraits();
-    addKillFeed(attacker, target, skillName);
-    updateScoreboardTables();
-    showStreakBanner(attacker); // STREAK (>=2)
-
-    if (attacker.isPlayer) {
-      showBanner(`VOCÊ ELIMINOU ${target.name.toUpperCase()}!`, 1800);
-    } else if (target.isPlayer) {
-      const deathOverlay = document.getElementById('player-death-overlay');
-      if (deathOverlay) {
-        deathOverlay.classList.remove('hidden');
-        const timerNum = document.getElementById('death-timer-num');
-        if (timerNum) renderSkinDigits(timerNum, '6');
-        const progressFill = document.getElementById('death-progress-fill');
-        if (progressFill) progressFill.style.width = '0%';
+      // Assist attribution: all teammates who damaged target in last 10s
+      const now = performance.now();
+      for (const [recentAttacker, time] of target.recentAttackers.entries()) {
+        if (recentAttacker !== attacker && recentAttacker.team === attacker.team && (now - time) <= 10000) {
+          recentAttacker.assists = (recentAttacker.assists || 0) + 1;
+        }
       }
-      showBanner(`VOCÊ FOI DERROTADO POR ${attacker.name.toUpperCase()}!`, 2200);
-    }
+      target.recentAttackers.clear();
 
-    if (matchSuddenDeath) {
-      endMatch(scoreBlue > scoreRed ? 'MORTE SÚBITA — VITÓRIA TIME AZUL!' : 'MORTE SÚBITA — VITÓRIA TIME VERMELHO!'); // T5
-    } else if (activeMatchCfg.killTarget != null && (scoreBlue >= activeMatchCfg.killTarget || scoreRed >= activeMatchCfg.killTarget)) { // PV2: blindagem vs null (BR decide por last-standing)
-      endMatch(scoreBlue >= activeMatchCfg.killTarget ? 'VITÓRIA DO TIME KONOHA AZUL!' : 'VITÓRIA DO TIME RIVAL VERMELHO!');
+      if (!(activeMatchCfg && activeMatchCfg.mode === 'br')) { // AUDIT-EXCEL: BR é solo — placar por time não existe (vitória = último de pé)
+        if (attacker.team === 'blue') scoreBlue++;
+        else scoreRed++;
+      }
+
+      const scoreBlueEl = document.getElementById('score-blue');
+      if (scoreBlueEl) renderSkinDigits(scoreBlueEl, scoreBlue);
+      const scoreRedEl = document.getElementById('score-red');
+      if (scoreRedEl) renderSkinDigits(scoreRedEl, scoreRed);
+
+      renderTopTeamPortraits();
+      addKillFeed(attacker, target, skillName);
+      updateScoreboardTables();
+      showStreakBanner(attacker); // STREAK (>=2)
+
+      if (attacker.isPlayer) {
+        showBanner(`VOCÊ ELIMINOU ${target.name.toUpperCase()}!`, 1800);
+      } else if (target.isPlayer) {
+        const deathOverlay = document.getElementById('player-death-overlay');
+        if (deathOverlay) {
+          deathOverlay.classList.remove('hidden');
+          const timerNum = document.getElementById('death-timer-num');
+          if (timerNum) renderSkinDigits(timerNum, Math.ceil(activeMatchCfg.respawn != null ? activeMatchCfg.respawn : 6.0)); // AUDIT-FIX M1
+          const progressFill = document.getElementById('death-progress-fill');
+          if (progressFill) progressFill.style.width = '0%';
+        }
+        showBanner(`VOCÊ FOI DERROTADO POR ${attacker.name.toUpperCase()}!`, 2200);
+      }
+
+      if (matchSuddenDeath) {
+        endMatch(scoreBlue > scoreRed ? 'MORTE SÚBITA — VITÓRIA TIME AZUL!' : 'MORTE SÚBITA — VITÓRIA TIME VERMELHO!'); // T5
+      } else if (activeMatchCfg.killTarget != null && (scoreBlue >= activeMatchCfg.killTarget || scoreRed >= activeMatchCfg.killTarget)) { // PV2: blindagem vs null (BR decide por last-standing)
+        endMatch(scoreBlue >= activeMatchCfg.killTarget ? 'VITÓRIA DO TIME KONOHA AZUL!' : 'VITÓRIA DO TIME RIVAL VERMELHO!');
+      }
     }
   }
 }
@@ -4810,19 +5274,29 @@ const HERO_STATS = {
 
 function executeSkill(unit, slot) {
   if (!unit || !unit.kit || !unit.heroId) return; // P2 hardening: robustez de API
-  activeSkillVfxModel = ((SKILL_VFX_MAP[unit.heroId] || {})[slot]) || null; // M7: identidade por skill
-  activeSkillVfxAnim = ((SKILL_VFX_ANIM[unit.heroId] || {})[slot]) || null; // SPP: anim por skill
-  const _authSfx = ((SKILL_SFX_MAP[unit.heroId] || {})[slot]) || null; // W1.1
-  window.unitVoice(unit, slot === 'atk' ? 'atk_s' : (slot === 'r' ? 'atk_l' : 'atk_m'), { min: 4200 }); // W5-F2: voz de ataque do herói
-  if (_authSfx) AUTH_SFX.playAt(_authSfx, unit.x, unit.z, { vol: 0.8 }); // W5: voz do herói posicionada
-  else if (slot === 'atk') AUTH_SFX.playAt(AUTH_SFX.pick('punch_swing', 'kick_swing'), unit.x, unit.z, { vol: 0.5 }); // W5: swing alternado
-  activeSkillVfxFaceY = unit.rotY; // SPP: VFX encara a direcao do caster
+  const _authSfx = ((SKILL_SFX_MAP[unit.heroId] || {})[slot]) || null; // W1.1 (áudio dispara SÓ após as validações — AUDIT-FIX M2)
 
   if (unit.deadTimer > 0) return;
+  if (matchEnding) return; // AUDIT-REVIEW P1: drama final congela casts (tecla/HUD/touch não furam o freeze)
   const sk = unit.kit[slot];
   if (!sk || unit.cds[slot] > 0) return;
   if (unit.chakra < sk.cost) return;
   if (unit.hitstun > 0 && sk.type !== 'kawarimi') return; // APK: preso na reacao de dano; kawarimi = escape autentico
+
+  // AUDIT-REVIEW P3: globais de VFX só DEPOIS das validações (cast falho não contamina o próximo spawnVFX alheio)
+  activeSkillVfxModel = ((SKILL_VFX_MAP[unit.heroId] || {})[slot]) || null;
+  activeSkillVfxAnim = ((SKILL_VFX_ANIM[unit.heroId] || {})[slot]) || null;
+  activeSkillVfxFaceY = unit.rotY;
+
+  // AUDIT-FIX M2: voz/SFX de cast só DEPOIS de validações (morto/CD/sem chakra/stun não emitem som de skill)
+  window.unitVoice(unit, slot === 'atk' ? 'atk_s' : (slot === 'r' ? 'atk_l' : 'atk_m'), { min: 4200 }); // W5-F2: voz de ataque do herói
+  if (_authSfx) AUTH_SFX.playAt(_authSfx, unit.x, unit.z, { vol: 0.8 }); // W5: voz do herói posicionada
+  else if (slot === 'atk') AUTH_SFX.playAt(AUTH_SFX.pick('punch_swing', 'kick_swing'), unit.x, unit.z, { vol: 0.5 }); // W5: swing alternado
+
+  if (slot !== 'atk') { // AUDIT-VIS: anel de solo no cast — leitura garantida da câmera MOBA (VFX extraído é pequeno/breve e some no brilho do chão)
+    const _ringC = unit.team === 'blue' ? 0x38bdf8 : (unit.team === 'red' ? 0xef4444 : 0xf97316);
+    spawnVFX(unit.x, 0.35, unit.z, _ringC, slot === 'r' ? 11 : 7, slot === 'r' ? 0.8 : 0.55, 'ring', unit.heroId);
+  }
 
   unit.chakra -= sk.cost;
   unit.cds[slot] = sk.cd;
@@ -4995,14 +5469,15 @@ function executeSkill(unit, slot) {
       unit.state = 'jutsu';
       unit.animDuration = _clipDur('jutsu', 0.85);
       unit.animTimer = unit.animDuration;
-      const rasMesh = createRasenganMesh(1.0, 0x00d4ff);
+      const rasMesh = createRasenganMesh(1.5, 0x2f7bff); // AUDIT-COR: azul vivo do Rasengan do Storm (era ciano lavado 0x00d4ff) + orb maior p/ leitura MOBA
       rasMesh.position.set(unit.x + dirX * 2.2, 2.5, unit.z + dirZ * 2.2);
       arenaGroup.add(rasMesh);
-      vfxList.push({ mesh: rasMesh, age: 0, duration: unit.animDuration, style: 'compound', bindUnit: unit, bindBoneIdx: 13 });
+      vfxList.push({ mesh: rasMesh, age: 0, duration: unit.animDuration + 0.5, style: 'compound', bindUnit: unit, bindBoneIdx: 13, bindOffset: new THREE.Vector3(dirX * 0.95, 0.15, dirZ * 0.95) }); // AUDIT-PALM: orb à frente da palma (o osso r_hand em repouso fica ao lado/atrás do tronco — lia "nas costas") + vive além do dash
+      spawnUltFlash(unit.x + dirX * 2.2, 2.5, unit.z + dirZ * 2.2, 0x60a5fa, 6); // AUDIT-VIS: pop de impacto do Rasengan
 
       unit.x = clampArena(unit.x + dirX * 11.5);
       unit.z = clampArena(unit.z + dirZ * 11.5);
-      spawnVFX(unit.x, 1.8, unit.z, 0x00d4ff, 3.2, 0.45, 'ring', unit.heroId);
+      spawnVFX(unit.x, 1.8, unit.z, 0x3b82f6, 3.2, 0.45, 'ring', unit.heroId);
       for (const enemy of units) {
         if (enemy.team !== unit.team && enemy.deadTimer <= 0) {
           if (Math.hypot(enemy.x - unit.x, enemy.z - unit.z) <= 8.8) {
@@ -5175,7 +5650,7 @@ function executeSkill(unit, slot) {
   } else if (unit.heroId === '1roc') {
     if (slot === 'q') {
       // Primary: Konoha Senpuu (Emerald Cyclone with Leaf Flurry)
-      unit.state = 'jutsu';
+      unit.state = 'spin'; // AUDIT: skill de giro usa o estado spin do rig
       unit.animDuration = _clipDur('jutsu', 0.85);
       unit.animTimer = unit.animDuration;
       const tMesh = createTornadoMesh(3.2);
@@ -5283,8 +5758,8 @@ function executeSkill(unit, slot) {
       return;
     } else if (slot === 'w') {
       // Secondary: Suna no Tate (Absolute Sand Shield Cocoon)
-      unit.state = 'jutsu2';
-      unit.animDuration = _clipDur('jutsu2', 0.85);
+      unit.state = 'spin'; // AUDIT: escudo giratório (casulo) usa o estado spin
+      unit.animDuration = _clipDur('jutsu', 0.85); // AUDIT-REVIEW P3: spin toca o clip jutsu — duração do clip certo
       unit.animTimer = unit.animDuration;
       const shield = createSandShieldMesh(3.0);
       shield.position.set(unit.x, 0.2, unit.z);
@@ -5303,7 +5778,7 @@ function executeSkill(unit, slot) {
   } else if (unit.heroId === '1hnt') {
     if (slot === 'q') {
       // Primary: Shugohakke Rokujuyonsho (Protective 8 Trigrams 64 Palms Dome + Dual Hand Streams)
-      unit.state = 'jutsu';
+      unit.state = 'spin'; // AUDIT: dome de 64 palmas gira (estado spin)
       unit.animDuration = _clipDur('jutsu', 0.85);
       unit.animTimer = unit.animDuration;
       const dome = buildExtractedVfxMeshGroup('1hnt', 0xa78bfa, 0.022, 'palms_rotation') ||
@@ -5360,7 +5835,7 @@ function executeSkill(unit, slot) {
   } else if (unit.heroId === '1nej') {
     if (slot === 'q') {
       // Primary: Hakkeshou Kaiten (360 Dome)
-      unit.state = 'jutsu';
+      unit.state = 'spin'; // AUDIT: Kaiten = rotação corporal (estado spin do rig)
       unit.animDuration = _clipDur('jutsu', 0.85);
       unit.animTimer = unit.animDuration;
       const kaiten = createKaitenMesh(3.2);
@@ -5435,8 +5910,8 @@ function executeSkill(unit, slot) {
       return;
     } else if (slot === 'w') {
       // Secondary: Hari Jizo (Spiky Needle Hair Shield)
-      unit.state = 'jutsu2';
-      unit.animDuration = _clipDur('jutsu2', 0.85);
+      unit.state = 'spin'; // AUDIT: escudo de espinhos giratório (estado spin)
+      unit.animDuration = _clipDur('jutsu', 0.85); // AUDIT-REVIEW P3: duração do clip jutsu (o que o spin toca)
       unit.animTimer = unit.animDuration;
       const shield = createSandShieldMesh(5.0);
       shield.position.set(unit.x, 0.2, unit.z);
@@ -5522,8 +5997,9 @@ function executeSkill(unit, slot) {
       });
     }
   } else if (sk.type === 'spin_aoe' || sk.type === 'slam_aoe' || sk.type === 'clone_burst') {
-    unit.state = (slot === 'w') ? 'jutsu2' : 'jutsu';
-    unit.animDuration = _clipDur(unit.state, 0.85);
+    const _spinClipKey = (slot === 'w') ? 'jutsu2' : 'jutsu';
+    unit.state = sk.type === 'spin_aoe' ? 'spin' : _spinClipKey; // AUDIT: giro real do rig (inner.rotation) p/ skills de rotação — antes tocava jutsu parado
+    unit.animDuration = _clipDur(sk.type === 'spin_aoe' ? 'jutsu' : _spinClipKey, 0.85); // AUDIT-REVIEW P3: spin toca jutsu — duração dele
     unit.animTimer = unit.animDuration;
     const tx = nearest && sk.type === 'slam_aoe' ? nearest.x : unit.x;
     const tz = nearest && sk.type === 'slam_aoe' ? nearest.z : unit.z;
@@ -5567,7 +6043,8 @@ function executeSkill(unit, slot) {
   } else if (sk.type === 'kawarimi') {
     unit.state = 'dash';
     AUTH_SFX.playAt('dash', unit.x, unit.z, { vol: 0.5 }); // W5: dash posicionado
-    unit.animDuration = 0.35;
+    const _dashClip = (animationsData[unit.heroId] || {})['dash'];
+    unit.animDuration = _dashClip ? Math.min(0.75, Math.max(0.4, _dashClip.numFrames / (_dashClip.fps || 24))) : 0.45; // AUDIT: duração real do clip de dash (era 0.35 fixo — cast piscava parado)
     unit.animTimer = unit.animDuration;
     const logMesh = buildExtractedVfxMeshGroup('common', 0xffffff, 0.0085, '1efc_log01') ||
                     buildExtractedVfxMeshGroup('common', 0xd97706, 0.0085, '1efc_brk01_01');
@@ -5582,13 +6059,18 @@ function executeSkill(unit, slot) {
     if (nearest) {
       const behindX = nearest.x + Math.sin(nearest.rotY + Math.PI) * 4.5;
       const behindZ = nearest.z + Math.cos(nearest.rotY + Math.PI) * 4.5;
-      unit.x = clampArena(behindX);
-      unit.z = clampArena(behindZ);
+      // vila: o ponto "atras do alvo" pode ser dentro de uma casa — ejeta p/ rua
+      const _tp = nearestFreePoint(clampArena(behindX), clampArena(behindZ), 5) ||
+                  { x: unit.x, z: unit.z };
+      unit.x = _tp.x;
+      unit.z = _tp.z;
       unit.rotY = Math.atan2(nearest.x - unit.x, nearest.z - unit.z);
       if (sk.dmg > 0) dealDamage(unit, nearest, sk.dmg, sk.name);
     } else {
-      unit.x = clampArena(unit.x - dirX * 10);
-      unit.z = clampArena(unit.z - dirZ * 10);
+      const _tp2 = nearestFreePoint(clampArena(unit.x - dirX * 10), clampArena(unit.z - dirZ * 10), 5) ||
+                   { x: unit.x, z: unit.z };
+      unit.x = _tp2.x;
+      unit.z = _tp2.z;
     }
     unit.hp = Math.min(unit.maxHp, unit.hp + 90);
   } else if (sk.type === 'ultimate') {
@@ -5604,25 +6086,52 @@ function executeSkill(unit, slot) {
     window.unitVoice(unit, 'awake', { min: 0 }); // W5-F2: grito de despertar do herói
     unit.auraMesh.visible = true;
 
-    const maxReach = 9.5;
-    const dist = nearest ? Math.min(Math.hypot(nearest.x - unit.x, nearest.z - unit.z), maxReach) : 7.0;
+    const _rawDist = nearest ? Math.hypot(nearest.x - unit.x, nearest.z - unit.z) : 7.0;
+    const _targetedUlt = ['1ssk', '1kks', '1itc', '1gar'].includes(unit.heroId); // Kirin/Kamui/Tsukuyomi/Sabaku Taisou: temáticos de alvo/distância
+    const dist = Math.min(_rawDist, _targetedUlt ? 26 : 9.5); // AUDIT: ults de alvo alcançam o inimigo (antes teto único de 9.5u melee p/ todos)
     const ux = unit.x + dirX * dist;
     const uz = unit.z + dirZ * dist;
-    spawnVFX(ux, 1.2, uz, sk.color, 6.0, 0.65, 'ring', unit.heroId);
+    if (ultCine.active) { ultCine.tx = unit.heroId === '1nej' ? unit.x : ux; ultCine.tz = unit.heroId === '1nej' ? unit.z : uz; ultCine.dist = dist; } // AUDIT-VIS: cine enquadra o centro de impacto (ults de alvo a até 26u saíam do frame — efeito invisível p/ quem castou)
+    spawnVFX(unit.heroId === '1nej' ? unit.x : ux, 1.2, unit.heroId === '1nej' ? unit.z : uz, sk.color, 6.0, 0.65, 'ring', unit.heroId); // AUDIT-REVIEW P3: anel auxiliar no centro real do Neji (self)
+    const _vfxStart = vfxList.length; // AUDIT-VIS: janela p/ estender durações dos compounds deste cast (pós-branch)
+    // AUDIT-VIS: telegraph do raio REAL do ult (14u, mesmo raio do loop de dano abaixo) — o ring do spawnVFX clampa ~5u e não comunica alcance
+    const teleGeo = new THREE.RingGeometry(13.1, 14.0, 56);
+    const teleMat = new THREE.MeshBasicMaterial({ color: sk.color || 0xff3b00, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    const teleMesh = new THREE.Mesh(teleGeo, teleMat);
+    teleMesh.rotation.x = -Math.PI / 2;
+    teleMesh.position.set(unit.heroId === '1nej' ? unit.x : ux, 0.12, unit.heroId === '1nej' ? unit.z : uz); // AUDIT: Neji é self-centered (hitCenter = caster) — telegraph segue o centro real
+    arenaGroup.add(teleMesh);
+    vfxList.push({ mesh: teleMesh, age: 0, duration: unit.animDuration * 0.85, style: 'decal' }); // AUDIT-VIS: anel acompanha a coreografia (antes sumia em 0.9s)
+    spawnVFX(unit.heroId === '1nej' ? unit.x : ux, 2.4, unit.heroId === '1nej' ? unit.z : uz, sk.color, 9, 0.7, 'pillar', unit.heroId); // AUDIT-VIS: pilar de impacto garantido em todo ult (leitura à distância)
+    { // AUDIT-VIS: miolo sólido + flash no centro de impacto — silhueta garantida mesmo com mesh extraído lavado no additive
+      const _ihx = unit.heroId === '1nej' ? unit.x : ux, _ihz = unit.heroId === '1nej' ? unit.z : uz;
+      const _pillarCore = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.9, 7.5, 20, 1, true), new THREE.MeshBasicMaterial({ color: sk.color, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      _pillarCore.material.userData = { baseOpacity: 0.38 };
+      _pillarCore.position.set(_ihx, 3.75, _ihz);
+      arenaGroup.add(_pillarCore);
+      vfxList.push({ mesh: _pillarCore, age: 0, duration: unit.animDuration * 0.8, style: 'compound' });
+      spawnUltFlash(_ihx, 3.2, _ihz, sk.color, Math.min(7, Math.max(4, dist * 0.55))); // AUDIT-VIS: flash proporcional ao alcance (10 fixo estourava a cine de ult melee)
+    }
+    spawnGroundCrackDecal(unit.heroId === '1nej' ? unit.x : ux, unit.heroId === '1nej' ? unit.z : uz, 5.0); // AUDIT-VIS: marca de solo em todo ult (antes só Naruto)
 
     if (unit.heroId === '1nrt') {
+      // AUDIT-VIS: caster avança até o ponto de impacto (antes: explosão surgia deslocada do corpo, sem nexo visual)
+      unit.x = clampArena(ux - dirX * 3.0);
+      unit.z = clampArena(uz - dirZ * 3.0);
+      unit.rotY = Math.atan2(dirX, dirZ);
       // W-VIS: giant_rasengan EXTRAIDO do APK bound a mao (forma na mao e explode,
       // ~5.5u)
-      const giantGrp = buildExtractedVfxMeshGroup(unit.heroId, 0xff3b00, 0.017, activeSkillVfxModel || 'giant_rasengan');
+      const giantGrp = buildExtractedVfxMeshGroup(unit.heroId, 0x2f7bff, 0.02, activeSkillVfxModel || 'giant_rasengan'); // AUDIT-COR/VIS: esfera azul em escala menor (0.026+procedural somavam e estouravam a cine)
       if (giantGrp) {
         giantGrp.position.set(ux, 2.8, uz);
         arenaGroup.add(giantGrp);
-        vfxList.push({ mesh: giantGrp, age: 0, duration: 1.25, style: 'compound', bindUnit: unit, bindBoneIdx: 13 });
+        vfxList.push({ mesh: giantGrp, age: 0, duration: 1.25, style: 'compound', bindUnit: unit, bindBoneIdx: 13, bindOffset: new THREE.Vector3(dirX * 0.55, 0.1, dirZ * 0.55) }); // AUDIT-PALM
       }
-      const giantRas = createRasenganMesh(2.2, 0xff3b00);
+      const giantRas = createRasenganMesh(3.0, 0x2f7bff); // AUDIT-COR/VIS: orb azul maior (leitura à distância)
       giantRas.position.set(ux, 2.8, uz);
       arenaGroup.add(giantRas);
       vfxList.push({ mesh: giantRas, age: 0, duration: 1.25, style: 'compound' });
+      spawnGroundCrackDecal(ux, uz, 4.5); // AUDIT-VIS: marca de impacto no solo
 
       // Authentic Kyuubi awakening explosion ground shockwave from APK (1nrveff1_ring01 / 1efc_shock01)
       const shockRing = buildExtractedVfxMeshGroup('1nrt', 0xff3b00, 0.026, '1nrveff1_ring01') ||
@@ -5700,13 +6209,16 @@ function executeSkill(unit, slot) {
       arenaGroup.add(kaiten);
       vfxList.push({ mesh: kaiten, age: 0, duration: 1.35, style: 'compound' });
     } else if (unit.heroId === '1jry') {
-      const giantRas = createRasenganMesh(2.4, 0xef4444);
+      unit.x = clampArena(ux - dirX * 3.0); // AUDIT: Jiraiya avança até o impacto (mesmo disconnect do Naruto)
+      unit.z = clampArena(uz - dirZ * 3.0);
+      unit.rotY = Math.atan2(dirX, dirZ);
+      const giantRas = createRasenganMesh(2.4, 0x2f7bff); // AUDIT-COR: Chou Rasengan também é azul
       // W-VIS-ALL: chou_rasengan EXTRAIDO do APK bound a mao direita (~4.75u)
-      const chouGrp = buildExtractedVfxMeshGroup(unit.heroId, 0xf43f5e, 0.017, 'chou_rasengan');
+      const chouGrp = buildExtractedVfxMeshGroup(unit.heroId, 0x2f7bff, 0.017, 'chou_rasengan'); // AUDIT-COR
       if (chouGrp) {
         chouGrp.position.set(unit.x + dirX * 2.0, 2.8, unit.z + dirZ * 2.0);
         arenaGroup.add(chouGrp);
-        vfxList.push({ mesh: chouGrp, age: 0, duration: 1.25, style: 'compound', bindUnit: unit, bindBoneIdx: 13 });
+        vfxList.push({ mesh: chouGrp, age: 0, duration: 1.25, style: 'compound', bindUnit: unit, bindBoneIdx: 13, bindOffset: new THREE.Vector3(dirX * 0.55, 0.1, dirZ * 0.55) }); // AUDIT-PALM
       }
       giantRas.position.set(ux, 3.0, uz);
       arenaGroup.add(giantRas);
@@ -5746,8 +6258,15 @@ function executeSkill(unit, slot) {
       spawnSmokePuff(ux, 2.0, uz, 4.2);
     }
 
+    for (let _vi = _vfxStart; _vi < vfxList.length; _vi++) { // AUDIT-VIS: efeito vive até o fim da animação do ult (antes morria em 1.25s com anim de até 1.8s — herói ainda castando e efeito já sumiu)
+      if (vfxList[_vi].style === 'compound') vfxList[_vi].duration = Math.max(vfxList[_vi].duration, unit.animDuration + 0.45);
+    }
     if (unit.isPlayer) {
       showBanner(`${unit.name.toUpperCase()}: ${sk.name.toUpperCase()}!`, 2200);
+      showOugiBanner(); // AUDIT-VIS: splash OUGI do APK no seu cast (o hook só disparava no santuário)
+    } else {
+      const _plu = units.find(u => u.isPlayer);
+      if (_plu && _plu.deadTimer <= 0 && Math.hypot(unit.x - _plu.x, unit.z - _plu.z) < 32) showBanner(`⚠ ${unit.name.toUpperCase()}: ${sk.name.toUpperCase()}!`, 1800); // AUDIT-VIS: ult inimigo perto de você avisa na tela
     }
 
     const hitCenterX = unit.heroId === '1nej' ? unit.x : ux;
@@ -5770,7 +6289,7 @@ function endMatch(bannerText) {
   const b = Math.max(0, scoreBlue), r = Math.max(0, scoreRed);
   const winner = b === r ? 'tie' : (b > r ? 'blue' : 'red'); // M5.1: decidido NO trigger — bots nao viram o placar durante o drama
   setTimeout(() => {
-    showMatchResults(winner);
+    showMatchResults(winner, bannerText); // AUDIT-EXCEL: leva o motivo real (ex.: BR "ÚLTIMO DE PÉ") p/ a tela final
   }, 1500); // M5: deixa o slow-mo do abate final (P1 juice) respirar antes da tela de vitoria
 }
 
@@ -5798,6 +6317,7 @@ function showMatchResults(winner, bannerTextFallback) {
   const b = Math.max(0, scoreBlue), r = Math.max(0, scoreRed);
   const win = (winner === 'blue' || (!winner && b > r)) ? 'blue'
              : (winner === 'red' || (!winner && r > b)) ? 'red' : 'tie';
+  const _isBR = activeMatchCfg && activeMatchCfg.mode === 'br'; // AUDIT-EXCEL: BR é solo — layout de resultados próprio
   if (matchActive) recordMatchResult(win);
   AUTH_SFX.play('result', { vol: 0.9 }); // W1.1
   const CONF = {
@@ -5815,7 +6335,7 @@ function showMatchResults(winner, bannerTextFallback) {
   renderSkinDigits(document.getElementById('mr-score-blue'), b);
   renderSkinDigits(document.getElementById('mr-score-red'), r);
 
-  const mvp = computeMVP(win === 'tie' ? null : win);
+  const mvp = _isBR ? (units.find(u => u.deadTimer <= 0) || computeMVP(null)) : computeMVP(win === 'tie' ? null : win); // BR: MVP = último de pé
   window.MVP_RESULT = mvp ? { name: mvp.name, heroId: mvp.heroId, k: mvp.kills || 0, d: mvp.deaths || 0, a: mvp.assists || 0 } : null;
   const mvpPort = document.getElementById('mr-mvp-portrait');
   if (mvpPort && mvp) mvpPort.src = mvp.portrait || (`assets/portraits/${mvp.heroId}.png`);
@@ -5824,7 +6344,7 @@ function showMatchResults(winner, bannerTextFallback) {
   const mvpKda = document.getElementById('mr-mvp-kda');
   if (mvpKda && mvp) mvpKda.textContent = `AB ${mvp.kills || 0} · MT ${mvp.deaths || 0} · AS ${mvp.assists || 0} · Nv.${mvp.level || 1}`;
   const mvpTeam = document.getElementById('mr-mvp-team');
-  if (mvpTeam && mvp) mvpTeam.textContent = `MVP · ${mvp.team === 'blue' ? 'KONOHA 木ノ葉' : 'RIVAIS 敵'}`;
+  if (mvpTeam && mvp) mvpTeam.textContent = _isBR ? 'MVP · ÚLTIMO DE PÉ' : `MVP · ${mvp.team === 'blue' ? 'KONOHA 木ノ葉' : 'RIVAIS 敵'}`;
 
   const buildFinalRow = (u) => {
     const k = u.kills || 0, d = u.deaths || 0, a = u.assists || 0;
@@ -5843,17 +6363,29 @@ function showMatchResults(winner, bannerTextFallback) {
         <td>${tag}</td>
       </tr>`;
   };
-  const blues = units.filter(u => u.team === 'blue');
-  const reds = units.filter(u => u.team === 'red');
+  const blues = _isBR // AUDIT-EXCEL: BR é solo (times solo_i) — tabela única de classificação
+    ? units.slice().sort((a, b) => ((b.deadTimer <= 0) - (a.deadTimer <= 0)) || ((b.kills || 0) - (a.kills || 0)))
+    : units.filter(u => u.team === 'blue');
+  const reds = _isBR ? [] : units.filter(u => u.team === 'red');
   const tbodyBlue = document.getElementById('mr-tbody-blue');
   const tbodyRed = document.getElementById('mr-tbody-red');
   if (tbodyBlue) tbodyBlue.innerHTML = blues.map(buildFinalRow).join('');
   if (tbodyRed) tbodyRed.innerHTML = reds.map(buildFinalRow).join('');
   const sum = (arr, f) => arr.reduce((s, u) => s + (f(u) || 0), 0);
   const subB = document.getElementById('mr-sub-blue');
-  if (subB) subB.textContent = `KDA: ${sum(blues, u => u.kills)} / ${sum(blues, u => u.deaths)} / ${sum(blues, u => u.assists)}`;
+  if (subB) subB.textContent = _isBR
+    ? `ELIMINAÇÕES: ${sum(blues, u => u.kills)} · SOBREVIVENTES: ${blues.filter(u => u.deadTimer <= 0).length}`
+    : `KDA: ${sum(blues, u => u.kills)} / ${sum(blues, u => u.deaths)} / ${sum(blues, u => u.assists)}`;
   const subR = document.getElementById('mr-sub-red');
   if (subR) subR.textContent = `KDA: ${sum(reds, u => u.kills)} / ${sum(reds, u => u.deaths)} / ${sum(reds, u => u.assists)}`;
+  const titleB = document.getElementById('mr-title-blue');
+  if (titleB) titleB.textContent = _isBR ? 'REALEZA NA VILA — CLASSIFICAÇÃO' : '木ノ葉 TIME KONOHA (AZUL)';
+  const blockR = document.getElementById('mr-block-red');
+  if (blockR) blockR.style.display = _isBR ? 'none' : '';
+  const tablesEl = document.querySelector('#match-results-overlay .mr-tables');
+  if (tablesEl) tablesEl.classList.toggle('solo-br', _isBR); // tabela única ocupa a largura toda
+  const scoreRow = document.querySelector('#match-results-overlay .mr-score-row');
+  if (scoreRow) scoreRow.style.display = _isBR ? 'none' : ''; // BR não tem placar de times
 
   matchActive = false; // congela o mundo 3D atras do overlay
   document.getElementById('player-death-overlay')?.classList.add('hidden');
@@ -5870,6 +6402,7 @@ function showMatchResults(winner, bannerTextFallback) {
 function returnToLobby() {
   matchActive = false;
   if (TRN.active) { TRN.active = false; TRN.bell.active = false; document.body.classList.remove('training-mode'); } // W-TRN
+  document.body.classList.remove('br-mode'); // AUDIT-HUD: classes de modo não vazam pro lobby (startMatch as religa por partida)
   hideMatchResults();
   cancelMatchIntro(); // INTRO/STREAK: limpa timers e esconde overlays ao voltar
   document.getElementById('hud-screen').classList.remove('active');
@@ -5887,10 +6420,10 @@ function toggleCameraMode() {
   if (cameraMode === 'thirdperson' && player) {
     tpCamYaw = player.rotY;
     tpCamPitch = 0.32;
-    const camHorizDist = Math.cos(tpCamPitch) * 13.5;
+    const camHorizDist = Math.cos(tpCamPitch) * 16; // AUDIT-FIX: casa com follow camDist=16 (PV4.2)
     const snapX = clampCamera(player.x - Math.sin(tpCamYaw) * camHorizDist);
     const snapZ = clampCamera(player.z - Math.cos(tpCamYaw) * camHorizDist);
-    const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 13.5);
+    const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 16);
     camera.position.set(snapX, snapY, snapZ);
     camera.lookAt(player.x + Math.sin(tpCamYaw) * 6, 2.8, player.z + Math.cos(tpCamYaw) * 6);
   }
@@ -5991,16 +6524,24 @@ function updateScoreboardTables() {
 // MAIN GAME LOOP (60 FPS)
 // ============================================================================
 let lastTime = performance.now();
+let simTime = 0; // AUDIT-FIX A4: relógio de simulação (respeita hitstop/slow-mo do JUICE) p/ fases de locomoção
 
 function updateMatch(dt, elapsed) {
   updateJuice(dt);
   // P1 JUICE: simDt drives combat cadence (units/AI/projectiles/VFX).
   // Clock, cooldowns, respawn and regen keep real dt (E2E contracts safe).
   const simDt = dt * JUICE.timeScale;
-  if (activeMatchCfg.time != null) matchTimeRemaining = Math.max(0, matchTimeRemaining - dt); else matchTimeRemaining = 9999; // W-TRN: time null = treino sem relogio (nunca expira)
-  const mins = String(Math.floor(matchTimeRemaining / 60)).padStart(2, '0');
-  const secs = String(Math.floor(matchTimeRemaining % 60)).padStart(2, '0');
-  matchClockText = `${mins}:${secs}`;
+  simTime += simDt; // AUDIT-FIX A4
+  if (activeMatchCfg.time != null) {
+    matchTimeRemaining = Math.max(0, matchTimeRemaining - dt);
+    const mins = String(Math.floor(matchTimeRemaining / 60)).padStart(2, '0');
+    const secs = String(Math.floor(matchTimeRemaining % 60)).padStart(2, '0');
+    matchClockText = `${mins}:${secs}`;
+  } else {
+    // W-TRN: treino não tem relógio (nunca expira) — nada de exibir 166:39 no HUD
+    matchTimeRemaining = 9999;
+    matchClockText = '∞';
+  }
   if (matchClockText !== lastRenderedClock) {
     lastRenderedClock = matchClockText;
     renderSkinDigits(document.getElementById('match-timer'), matchClockText);
@@ -6093,12 +6634,14 @@ function updateMatch(dt, elapsed) {
     if (u.deadTimer > 0) {
       u.deadTimer -= dt;
 
-      // 1. Fallen Ninja: For the first 2.0s (deadTimer: 6.0 -> 4.0), ninja plays authentic 'down' fall and lies on ground
-      if (u.deadTimer > 4.0) {
+      // 1. Fallen Ninja: corpo visível nos primeiros 2.0s de respawn (AUDIT-FIX M1: derivado do respawn DO MODO — legacy 6s poof@4.0 idêntico ao anterior; 3v3 5s poof@3.0; treino 3s poof@1.0)
+      const _respTotal = activeMatchCfg.respawn != null ? activeMatchCfg.respawn : 6.0;
+      const _poofAt = Math.max(0.5, _respTotal - 2.0);
+      if (u.deadTimer > _poofAt) {
         u.mesh.visible = true;
         u.mesh.position.set(u.x, 0, u.z);
         u.mesh.rotation.y = u.rotY;
-        animateCharacterRig(u.mesh, 'down', elapsed, u.deadTimer - 4.0, 2.0);
+        animateCharacterRig(u.mesh, 'down', simTime, Math.max(0, u.deadTimer - _poofAt), 2.0);
       } else if (!u.poofed) {
         // At 4.0s mark: Ninja poofs away in substitution smoke
         u.poofed = true;
@@ -6106,13 +6649,17 @@ function updateMatch(dt, elapsed) {
         u.mesh.visible = false;
       }
 
-      // Update 3D Floating World Label for dead unit
+      // Update 3D Floating World Label for dead unit (AUDIT-FIX M7b: só reescreve quando o segundo muda)
       if (u.labelEl) {
         u.labelEl.style.display = 'flex';
         u.labelEl.classList.add('dead');
-        u.labelEl.innerHTML = `
-          ${activeMatchCfg.respawn == null ? '<div class="ko-label-world">☠️ ELIMINADO</div>' : `<div class="ko-label-world">☠️ K.O.</div><div class="respawn-timer-world">蘇生 ${Math.ceil(u.deadTimer)}s</div>`}
+        const _ds = Math.ceil(u.deadTimer);
+        if (u._deadShownSec !== _ds) {
+          u._deadShownSec = _ds;
+          u.labelEl.innerHTML = `
+          ${activeMatchCfg.respawn == null ? '<div class="ko-label-world">☠️ ELIMINADO</div>' : `<div class="ko-label-world">☠️ K.O.</div><div class="respawn-timer-world">蘇生 ${_ds}s</div>`}
         `;
+        }
       }
 
       // If player is dead: update death overlay countdown & progress bar
@@ -6120,11 +6667,20 @@ function updateMatch(dt, elapsed) {
         const deathOverlay = document.getElementById('player-death-overlay');
         if (deathOverlay) {
           deathOverlay.classList.remove('hidden');
+          const _noRespawn = activeMatchCfg.respawn == null; // AUDIT-EXCEL: BR não tem renascimento — nada de contagem 5→1→999
           const timerNum = document.getElementById('death-timer-num');
-          if (timerNum) renderSkinDigits(timerNum, Math.ceil(u.deadTimer));
+          const ringEl = deathOverlay.querySelector('.respawn-countdown-ring');
+          const barEl = deathOverlay.querySelector('.death-progress-bar');
+          const hintEl = deathOverlay.querySelector('.death-hint');
+          if (ringEl) ringEl.style.display = _noRespawn ? 'none' : '';
+          if (barEl) barEl.style.display = _noRespawn ? 'none' : '';
+          if (hintEl) hintEl.textContent = _noRespawn
+            ? 'Eliminado — acompanhe a partida até o último de pé.'
+            : 'Renascendo com Chakra total no Santuário de Konoha...';
+          if (timerNum && !_noRespawn) renderSkinDigits(timerNum, Math.ceil(u.deadTimer));
           const progressFill = document.getElementById('death-progress-fill');
-          if (progressFill) {
-            const pct = Math.max(0, Math.min(100, ((6.0 - u.deadTimer) / 6.0) * 100));
+          if (progressFill && !_noRespawn) {
+            const pct = Math.max(0, Math.min(100, ((_respTotal - u.deadTimer) / _respTotal) * 100)); // AUDIT-FIX M1
             progressFill.style.width = `${pct}%`;
           }
         }
@@ -6211,7 +6767,7 @@ function updateMatch(dt, elapsed) {
         for (const p of u.pendingVfxPhases) {
           if (!p.done && frac >= p.at) {
             p.done = true;
-            const grp = buildExtractedVfxMeshGroup(p.g || u.heroId, p.c || 0xffffff, (p.s || 3.5) * 0.0032, p.m);
+            const grp = buildExtractedVfxMeshGroup(p.g || u.heroId, p.c || 0xffffff, (p.s || 3.5) * 0.0052, p.m); // AUDIT-VIS: fases maiores
             if (grp) {
               const fx = Math.sin(u.rotY), fz = Math.cos(u.rotY);
               const fd = p.fd || 0, dx = p.dx || 0;
@@ -6219,7 +6775,7 @@ function updateMatch(dt, elapsed) {
               grp.rotation.y = u.rotY;
               grp.userData.rotSpeed = new THREE.Vector3(0, 4, 0);
               arenaGroup.add(grp);
-              vfxList.push({ mesh: grp, age: 0, duration: p.dur || 0.85, style: 'compound', directional: true, bindUnit: u });
+              vfxList.push({ mesh: grp, age: 0, duration: (p.dur || 0.85) * 1.6, style: 'compound', directional: true, bindUnit: u }); // AUDIT-VIS: fases duram mais (legibilidade)
             }
           }
         }
@@ -6229,18 +6785,22 @@ function updateMatch(dt, elapsed) {
       }
     }
 
-    if (u.isPlayer) {
-      updatePlayerUnit(u, simDt); // P1 JUICE: movement/AI scale with hitstop & slow-mo
-    } else {
-      updateAIBotUnit(u, simDt);
+    if (!matchEnding) { // AUDIT-FIX M4: mundo congelado no drama final (anims/VFX seguem)
+      if (u.isPlayer) {
+        updatePlayerUnit(u, simDt); // P1 JUICE: movement/AI scale with hitstop & slow-mo
+      } else {
+        updateAIBotUnit(u, simDt);
+      }
     }
 
     // Authentic Airborne Knockback Parabola Physics
     if (u.isAirborne) {
       u.y = (u.y || 0) + (u.vy || 0) * simDt;
       u.vy = (u.vy || 0) - 26.0 * simDt;
-      u.x = clampPush(u.x + (u.vx || 0) * simDt);
-      u.z = clampPush(u.z + (u.vz || 0) * simDt);
+      const _air = resolveArenaCollision(u.x, u.z,
+        clampPush(u.x + (u.vx || 0) * simDt), clampPush(u.z + (u.vz || 0) * simDt));
+      u.x = _air.x;
+      u.z = _air.z;
       if (u.y <= 0) {
         u.y = 0;
         u.vy = 0;
@@ -6251,6 +6811,13 @@ function updateMatch(dt, elapsed) {
         spawnSmokePuff(u.x, 0.4, u.z, 3.0);
         AUTH_SFX.playAt(AUTH_SFX.pick('ground_hit', 'ground_hit2'), u.x, u.z, { vol: 0.85 });
       }
+    }
+
+    // Rede de seguranca (mapa da vila): qualquer teleporte/empurrao que termine
+    // dentro de uma construcao ejetado para o ponto livre mais proximo.
+    if (ARENA.occluders && u.deadTimer <= 0 && arenaSolidAt(u.x, u.z)) {
+      const _esc = nearestFreePoint(u.x, u.z, 6);
+      if (_esc) { u.x = _esc.x; u.z = _esc.z; }
     }
 
     // Apply position & rotation to 3D SkinnedMesh Rig
@@ -6268,12 +6835,14 @@ function updateMatch(dt, elapsed) {
 
     // M6.1: RUN autentico quando ha deslocamento real no frame
     // (nao sobrescreve attack/jutsu/ult/down — so promove idle<->run)
-    const _mvd = (u.deadTimer <= 0) &&
+    const _mvd = (u.deadTimer <= 0) && !(u.hitstun > 0) && // AUDIT-FIX: stun não promove p/ run (slide de knockback não é corrida)
       ((Math.abs(u.x - (u._lastX ?? u.x)) + Math.abs(u.z - (u._lastZ ?? u.z))) > 0.004);
     if (_mvd) { if (u.state === 'idle') u.state = 'run'; }
-    else if (u.state === 'run') u.state = 'idle';
+    else if (u.state === 'run' || (u.state === 'dash' && u.animTimer <= 0)) u.state = 'idle'; // AUDIT-EXCEL: dash parado sem cast (animTimer zerado) não fica travado na pose de investida
     u._lastX = u.x; u._lastZ = u.z;
-    animateCharacterRig(u.mesh, u.state, elapsed, u.animTimer, u.animDuration);
+    u.mesh.userData.phaseRate = (u.speed * (u.awakenedTimer > 0 ? 1.25 : 1.0)) / 20; // AUDIT-FIX A4: cadência ∝ velocidade real do unit
+    u.mesh.userData.flinchAmt = u.hitstun > 0 ? Math.min(1, u.hitstun / 0.6) : 0; // AUDIT-FIX A2: flinch visual do hitstun
+    animateCharacterRig(u.mesh, u.state, simTime, u.animTimer, u.animDuration);
   }
 
   // Animate Konoha Stage River Water flow
@@ -6334,8 +6903,11 @@ function updateMatch(dt, elapsed) {
   // PV3.1: VFX cap — acima do teto descarta o mais ANTIGO (o frescor do impacto
   // importa; efeito velho ja entregou o feedback). So roda no mobile (cap 24).
   if (window.__GOV && vfxList.length > window.__GOV.vfxCap) {
-    let _wi = 0;
-    for (let _k = 1; _k < vfxList.length; _k++) if (vfxList[_k].age > vfxList[_wi].age) _wi = _k;
+    let _wi = -1;
+    for (let _k = 0; _k < vfxList.length; _k++) { // AUDIT-VIS: nunca descarta compound (efeito de ult) havendo outro descartável — ult spawna ~24 entradas e o teto comia o efeito
+      if (vfxList[_k].style !== 'compound' && (_wi < 0 || vfxList[_k].age > vfxList[_wi].age)) _wi = _k;
+    }
+    if (_wi < 0) { _wi = 0; for (let _k = 1; _k < vfxList.length; _k++) if (vfxList[_k].age > vfxList[_wi].age) _wi = _k; }
     const _w = vfxList[_wi];
     if (_w && _w.mesh && _w.mesh.parent) _w.mesh.parent.remove(_w.mesh);
     vfxList.splice(_wi, 1);
@@ -6462,6 +7034,7 @@ function updateMatch(dt, elapsed) {
       setVfxGroupOpacity(v.mesh, fade);
     }
     if (v.age >= v.duration) {
+      if (v.style === 'decal' && v.mesh && v.mesh.isMesh) { try { v.mesh.geometry.dispose(); v.mesh.material.dispose(); } catch (e) {} } // AUDIT-REVIEW P3: telegraph expira com dispose (geometria/material por ult)
       arenaGroup.remove(v.mesh);
       vfxList.splice(i, 1);
     }
@@ -6477,6 +7050,7 @@ function updateMatch(dt, elapsed) {
 
 function updatePlayerUnit(u, dt) {
   if (u.animTimer > 0) return;
+  if (u.hitstun > 0) { u.state = 'idle'; return; } // AUDIT-FIX A2: stun trava movimento/carga (kawarimi via tecla escapa em executeSkill)
 
   const charging = keys['ShiftLeft'] || keys['ShiftRight'] || keys['KeyF'] || (window.INPUT && window.INPUT.chakra);
   if (charging && u.animTimer <= 0) {
@@ -6547,15 +7121,17 @@ function updatePlayerUnit(u, dt) {
         nextX *= factor;
         nextZ *= factor;
       }
-      u.x = nextX;
-      u.z = nextZ;
     } else if (ARENA.bounds) {
-      u.x = THREE.MathUtils.clamp(nextX, ARENA.bounds.minX, ARENA.bounds.maxX);
-      u.z = THREE.MathUtils.clamp(nextZ, ARENA.bounds.minZ, ARENA.bounds.maxZ);
+      nextX = THREE.MathUtils.clamp(nextX, ARENA.bounds.minX, ARENA.bounds.maxX);
+      nextZ = THREE.MathUtils.clamp(nextZ, ARENA.bounds.minZ, ARENA.bounds.maxZ);
     } else {
-      u.x = clampArena(nextX);
-      u.z = clampArena(nextZ);
+      nextX = clampArena(nextX);
+      nextZ = clampArena(nextZ);
     }
+    // Colisao com as casas (mapa da vila): desliza na parede em vez de atravessar
+    const _col = resolveArenaCollision(u.x, u.z, nextX, nextZ);
+    u.x = _col.x;
+    u.z = _col.z;
 
     // Smooth rotation towards movement direction
     const targetRot = Math.atan2(mx, mz);
@@ -6572,7 +7148,7 @@ function updatePlayerUnit(u, dt) {
     }
 
     if (u.animTimer <= 0) {
-      u.state = u.awakenedTimer > 0 ? 'dash' : 'run';
+      u.state = 'run'; // AUDIT-EXCEL: despertar NÃO troca o clip de locomoção. O clip dash (dsh0l) é a investida one-shot do cast E — pelvis corrupta (+0.6/-0.6, salto de 1.2u) e pose de lunge, não um ciclo de corrida. Desperto corre no clip run: velocidade ×1.25 (acima) e cadência ×1.25 (phaseRate no loop) andam juntas
     }
   } else if (u.animTimer <= 0) {
     u.state = 'idle';
@@ -6582,29 +7158,98 @@ function updatePlayerUnit(u, dt) {
   if (mouseDown || (window.INPUT && window.INPUT.fire)) executeSkill(u, 'atk');
 }
 
+function turnBotToward(u, tx, tz, dt, rotSpeed = 10) { // AUDIT-FIX M5: facing gradual (antes era snap instantâneo)
+  const targetRot = Math.atan2(tx, tz);
+  let diff = targetRot - u.rotY;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  u.rotY += Math.sign(diff) * Math.min(Math.abs(diff), rotSpeed * dt);
+}
+
+// AUDIT-BOT (padrão ccCpuPlayer do APK): distância preferida por herói (GetBestDistance) — melee fecha, zoner mantém distância
+const BOT_PREF_DIST = { '1roc': 5, '1skr': 5, '1nrt': 7, '1nej': 7, '1hnt': 7, '1tnd': 7, '1ssk': 12, '1kks': 12, '1jry': 12, '1orc': 12, '1gar': 16, '1itc': 16 };
+function moveBotToward(u, tx, tz, dt, speedMul = 1) { // movimento clampado por shape (extrai a duplicação perseguir/strafe/recuo)
+  let dx = tx - u.x, dz = tz - u.z;
+  let d = Math.hypot(dx, dz) || 1;
+  // Desvio de construcoes (mapa da vila): sem navmesh, sonda a frente e contorna
+  // pelo lado livre mais proximo da direcao desejada (histerese em u._avoidSide).
+  if (ARENA && ARENA.occluders && d > 1.5) {
+    const nx = dx / d, nz = dz / d;
+    const probe = Math.min(d, 2.6);
+    if (arenaSolidAt(u.x + nx * probe, u.z + nz * probe, 0.7)) {
+      const side = u._avoidSide || 1;
+      let steer = null;
+      for (const deg of [40, -40, 75, -75, 110, -110]) {
+        const a = deg * side * Math.PI / 180;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const rx = nx * ca - nz * sa;
+        const rz = nx * sa + nz * ca;
+        if (!arenaSolidAt(u.x + rx * probe, u.z + rz * probe, 0.7)) { steer = [rx, rz]; break; }
+      }
+      if (steer) {
+        dx = steer[0]; dz = steer[1];
+        d = Math.hypot(dx, dz) || 1;
+        u._avoidSide = side;
+      } else {
+        u._avoidSide = -side; // beco: tenta o outro lado no proximo frame
+      }
+    } else {
+      u._avoidSide = 0;
+    }
+  }
+  const _px0 = u.x, _pz0 = u.z;
+  const _bspd = u.speed * speedMul * (u.awakenedTimer > 0 ? 1.25 : 1.0); // AUDIT-EXCEL: mesmo ×1.25 de velocidade do player - antes bot desperto animava a cadência ×1.25 (phaseRate) movendo a ×1.0 (deslize de 25%)
+  let nextX = u.x + (dx / d) * _bspd * dt;
+  let nextZ = u.z + (dz / d) * _bspd * dt;
+  if (ARENA.shape === 'circle') {
+    const hyp = Math.hypot(nextX, nextZ);
+    if (hyp > ARENA.playerLimit && hyp > 0.001) { const f = ARENA.playerLimit / hyp; nextX *= f; nextZ *= f; }
+  } else if (ARENA.bounds) {
+    nextX = THREE.MathUtils.clamp(nextX, ARENA.bounds.minX, ARENA.bounds.maxX);
+    nextZ = THREE.MathUtils.clamp(nextZ, ARENA.bounds.minZ, ARENA.bounds.maxZ);
+  } else {
+    nextX = clampPlayer(nextX); nextZ = clampPlayer(nextZ);
+  }
+  const _col = resolveArenaCollision(u.x, u.z, nextX, nextZ);
+  u.x = _col.x; u.z = _col.z;
+  // travou na parede: inverte o lado do desvio para nao ficar preso no canto
+  if (ARENA && ARENA.occluders && Math.hypot(u.x - _px0, u.z - _pz0) < _bspd * dt * 0.3) {
+    u._avoidSide = -(u._avoidSide || 1);
+  }
+  u.state = 'run'; // AUDIT-EXCEL: locomoção desperta no clip run (ver updatePlayerUnit) - dash fica p/ o cast do kawarimi
+  return d;
+}
+
 function updateAIBotUnit(u, dt) {
   if (u.isDummy) { u.state = 'idle'; return; } // W-TRN: boneco de treino nao pensa — e um tronco
+  if (u._dodgeT > 0) u._dodgeT -= dt; // AUDIT-REVIEW P2: dodge decai mesmo sob gates (não congela/ressuscita esquiva velha)
+  if (u.hitstun > 0) { // AUDIT-BOT: reação a dano pesado (CheckReactAttack) — kawarimi de escape tem prioridade no stun (içado acima do animTimer: hit durante cast não desperdiça a reação)
+    if (u._wantKawarimi && u.cds.e <= 0 && u.chakra >= u.kit.e.cost) { u._wantKawarimi = false; executeSkill(u, 'e'); return; }
+    u.state = 'idle'; return;
+  }
+  u._wantKawarimi = false;
   if (u.animTimer > 0) return;
 
-  // Low HP retreat to base fountain
-  if (u.hp < u.maxHp * 0.24) {
-    if (u.cds.e <= 0 && u.chakra >= u.kit.e.cost) {
-      executeSkill(u, 'e');
-      return;
-    }
-    const _bp = basePos(u.team);
-    const bx = _bp.x;
-    const bz = _bp.z;
-    const dx = bx - u.x, dz = bz - u.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    u.x += (dx / dist) * u.speed * dt;
-    u.z += (dz / dist) * u.speed * dt;
-    u.rotY = Math.atan2(dx, dz);
-    u.state = 'run';
+  // Low HP retreat — AUDIT-BOT: histerese (entra <24%, sai ≥50%) + destino BR = centro da zona (era: todos p/ o mesmo ponto NE via basePos fallback)
+  if (u._retreating && u.hp >= u.maxHp * 0.5) u._retreating = false;
+  if (!u._retreating && u.hp < u.maxHp * 0.24) u._retreating = true;
+  if (u._retreating) { // AUDIT-REVIEW P2: recuo NÃO gasta kawarimi (ele teleporta p/ trás do inimigo — direção errada p/ fuga); só corre p/ base/centro
+    const _isBR = brState && activeMatchCfg.mode === 'br';
+    const _bp = _isBR ? brState.center : basePos(u.team);
+    moveBotToward(u, _bp.x, _bp.z, dt, 1);
+    turnBotToward(u, _bp.x - u.x, _bp.z - u.z, dt);
     return;
   }
 
-  const enemy = findNearestEnemy(u, 999); // M6.2: arena viva — bases ficam a ~209u; busca de 90 deixava a arena cidade-fantasma
+  // AUDIT-BOT: alvo com memória (ccCpuPlayer mantém alvo até ele morrer/fugir) — troca só se novo alvo <60% da distância ou atual >45u
+  let enemy = (u.aiTarget && u.aiTarget.deadTimer <= 0 && u.aiTarget.team !== u.team) ? u.aiTarget : null;
+  const _nearestNow = findNearestEnemy(u, 999); // M6.2: arena viva — bases ficam a ~209u; busca de 90 deixava a arena cidade-fantasma
+  if (!enemy) enemy = _nearestNow;
+  else if (_nearestNow && _nearestNow !== enemy) {
+    const _dCur = Math.hypot(enemy.x - u.x, enemy.z - u.z);
+    const _dNew = Math.hypot(_nearestNow.x - u.x, _nearestNow.z - u.z);
+    if (_dNew < _dCur * 0.6 || _dCur > 45) enemy = _nearestNow;
+  }
+  u.aiTarget = enemy;
   if (!enemy) {
     u.state = 'idle';
     return;
@@ -6613,74 +7258,209 @@ function updateAIBotUnit(u, dt) {
   const dx = enemy.x - u.x;
   const dz = enemy.z - u.z;
   const dist = Math.hypot(dx, dz) || 1;
-  u.rotY = Math.atan2(dx, dz);
+  if (dist > 26 && u.hp > u.maxHp * 0.5 && u.chakra < u.maxChakra * 0.75) { // AUDIT-FIX M5: bot carrega chakra quando longe e saudável
+    u.chakra = Math.min(u.maxChakra, u.chakra + dt * 32);
+    u.state = 'charge';
+    turnBotToward(u, dx, dz, dt, 6);
+    return;
+  }
+  turnBotToward(u, dx, dz, dt);
 
-  // Use Ultimate, Q, W or Basic Attack when in range
-  if (dist < 12 && u.cds.r <= 0 && u.chakra >= u.kit.r.cost && Math.random() < 0.08) {
+  // AUDIT-BOT (ccCpuProbSelect): hazard por segundo — p(dt)=1-(1-p60)^(dt*60), independente do fps (antes: roll por frame, cadência despencava em fps baixo)
+  const _pR = 1 - Math.pow(0.92, dt * 60), _pQ = 1 - Math.pow(0.88, dt * 60), _pW = 1 - Math.pow(0.90, dt * 60);
+  if (dist < 12 && u.cds.r <= 0 && u.chakra >= u.kit.r.cost && Math.random() < _pR) {
     executeSkill(u, 'r');
     return;
   }
-  if (dist < 11 && u.cds.q <= 0 && u.chakra >= u.kit.q.cost && Math.random() < 0.12) {
+  if (dist < 11 && u.cds.q <= 0 && u.chakra >= u.kit.q.cost && Math.random() < _pQ) {
     executeSkill(u, 'q');
     return;
   }
-  if (dist < 16 && u.cds.w <= 0 && u.chakra >= u.kit.w.cost && Math.random() < 0.1) {
+  if (dist < 16 && u.cds.w <= 0 && u.chakra >= u.kit.w.cost && Math.random() < _pW) {
     executeSkill(u, 'w');
     return;
   }
-  if (dist <= 6.2) {
-    if (u.cds.atk <= 0) executeSkill(u, 'atk');
-    const sx = -dz / dist * u.aiStrafeDir;
-    const sz = dx / dist * u.aiStrafeDir;
-    let nextX = u.x + sx * u.speed * 0.55 * dt;
-    let nextZ = u.z + sz * u.speed * 0.55 * dt;
-    if (ARENA.shape === 'circle') {
-      const hyp = Math.hypot(nextX, nextZ);
-      if (hyp > ARENA.playerLimit && hyp > 0.001) {
-        const factor = ARENA.playerLimit / hyp;
-        nextX *= factor;
-        nextZ *= factor;
-      }
-      u.x = nextX;
-      u.z = nextZ;
-    } else if (ARENA.bounds) {
-      u.x = THREE.MathUtils.clamp(nextX, ARENA.bounds.minX, ARENA.bounds.maxX);
-      u.z = THREE.MathUtils.clamp(nextZ, ARENA.bounds.minZ, ARENA.bounds.maxZ);
+  // AUDIT-BOT (ccCpuPlayer: CheckReactEnemySkill/Projectile + GetBestDistance): reações e banda de distância
+  if (u._dodgeT === undefined) u._dodgeT = 0;
+  if (u._dodgeT <= 0) {
+    let _dodgeDir = null;
+    if (enemy.state === 'ult' && dist < 20 && Math.random() < dt * 2.0) {
+      _dodgeDir = { x: -dz / dist * (u.aiStrafeDir || 1), z: dx / dist * (u.aiStrafeDir || 1) };
     } else {
-      u.x = clampPlayer(nextX);
-      u.z = clampPlayer(nextZ);
+      for (const p of projectiles) {
+        if (!p.owner || p.owner.team === u.team) continue;
+        const px = p.x - u.x, pz = p.z - u.z;
+        const pd = Math.hypot(px, pz);
+        if (pd < 7 && pd > 0.01) {
+          const pv = Math.hypot(p.vx, p.vz) || 1;
+          const align = (p.vx * -px + p.vz * -pz) / (pd * pv); // >0.75 = projétil vindo pra cima do bot
+          if (align > 0.75) {
+            const side = Math.sign(p.vx * pz - p.vz * px) || 1;
+            _dodgeDir = { x: (-p.vz / pv) * side, z: (p.vx / pv) * side };
+            break;
+          }
+        }
+      }
     }
-    u.state = u.awakenedTimer > 0 ? 'dash' : 'run';
+    if (_dodgeDir) { u._dodgeT = 0.35; u._dodgeDir = _dodgeDir; }
+  }
+  if (u._dodgeT > 0 && u._dodgeDir) { // AUDIT-REVIEW P2: esquiva antes do atk (e sem decrementar aqui — decai no topo da IA)
+    moveBotToward(u, u.x + u._dodgeDir.x * 10, u.z + u._dodgeDir.z * 10, dt, 1.15);
+    return;
+  }
+  if (dist <= 6.2 && u.cds.atk <= 0) executeSkill(u, 'atk');
+  // BR: zona manda no movimento (prioridade sobre perseguir); baú quando ferido
+  if (brState && activeMatchCfg.mode === 'br') {
+    const _zd = Math.hypot(u.x - brState.center.x, u.z - brState.center.z);
+    if (_zd > brState.zoneR - 2) { moveBotToward(u, brState.center.x, brState.center.z, dt, 1.1); turnBotToward(u, brState.center.x - u.x, brState.center.z - u.z, dt); return; } // AUDIT-REVIEW P3: virado p/ onde corre (não de costas p/ a zona)
+    if (u.hp < u.maxHp * 0.5) {
+      let _bc = null, _bd = 20;
+      for (const ch of (brState.chests || [])) { if (ch.taken) continue; const dch = Math.hypot(ch.x - u.x, ch.z - u.z); if (dch < _bd) { _bd = dch; _bc = ch; } }
+      if (_bc) { moveBotToward(u, _bc.x, _bc.z, dt, 1); turnBotToward(u, _bc.x - u.x, _bc.z - u.z, dt); return; }
+    }
+  }
+  const _pref = BOT_PREF_DIST[u.heroId] || 9;
+  if (dist > _pref + 3) {
+    moveBotToward(u, enemy.x, enemy.z, dt, 1);
+  } else if (dist < _pref - 3 && _pref >= 9) {
+    moveBotToward(u, u.x - dx, u.z - dz, dt, 0.85); // kiting: zoner/ranged mantém distância
+    turnBotToward(u, -dx, -dz, dt, 14); // AUDIT: correndo p/ longe virado p/ o movimento (sem "moonwalk"); REVIEW P3: gira mais rápido que o facing p/ o inimigo do início do frame
   } else {
-    let nextX = u.x + (dx / dist) * u.speed * dt;
-    let nextZ = u.z + (dz / dist) * u.speed * dt;
-    if (ARENA.shape === 'circle') {
-      const hyp = Math.hypot(nextX, nextZ);
-      if (hyp > ARENA.playerLimit && hyp > 0.001) {
-        const factor = ARENA.playerLimit / hyp;
-        nextX *= factor;
-        nextZ *= factor;
-      }
-      u.x = nextX;
-      u.z = nextZ;
-    } else if (ARENA.bounds) {
-      u.x = THREE.MathUtils.clamp(nextX, ARENA.bounds.minX, ARENA.bounds.maxX);
-      u.z = THREE.MathUtils.clamp(nextZ, ARENA.bounds.minZ, ARENA.bounds.maxZ);
-    } else {
-      u.x = clampPlayer(nextX);
-      u.z = clampPlayer(nextZ);
-    }
-    u.state = u.awakenedTimer > 0 ? 'dash' : 'run';
+    u._strafeT = (u._strafeT === undefined ? 1.5 + Math.random() * 2 : u._strafeT - dt);
+    if (u._strafeT <= 0) { u.aiStrafeDir = -(u.aiStrafeDir || 1); u._strafeT = 1.4 + Math.random() * 2.2; } // AUDIT-BOT: inverte o lado do strafe (antes: mesmo sentido a partida toda)
+    const sx = -dz / dist * (u.aiStrafeDir || 1), sz = dx / dist * (u.aiStrafeDir || 1);
+    moveBotToward(u, u.x + sx * 10, u.z + sz * 10, dt, 0.55);
   }
 }
 
+// ---------------------------------------------------------------------------
+// Oclusao de camera (mapas com `occluders` assados no JSON, ex.: Konoha)
+// A camera em 3a pessoa nao tem colisao no engine; nas ruas da vila ela entra
+// dentro das casas. O build grava um bitset 2D dos triangulos altos; aqui so
+// consultamos o grid e puxamos a camera para frente do obstaculo.
+// ---------------------------------------------------------------------------
+function decodeArenaOccluders(mapData) {
+  const o = mapData && mapData.occluders;
+  if (!o || typeof o.bits !== 'string' || !o.w || !o.h) return null;
+  try {
+    const bin = atob(o.bits);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { cell: o.cell || 2, minX: o.minX || 0, minZ: o.minZ || 0, w: o.w, h: o.h, bytes };
+  } catch (e) {
+    console.warn('[cam] occluders invalidos', e);
+    return null;
+  }
+}
+
+function arenaBlockedAt(x, z) {
+  const g = ARENA && ARENA.occluders;
+  if (!g) return false;
+  const i = Math.floor((x - g.minX) / g.cell);
+  const j = Math.floor((z - g.minZ) / g.cell);
+  if (i < 0 || j < 0 || i >= g.w || j >= g.h) return false;
+  const k = j * g.w + i;
+  return (g.bytes[k >> 3] & (1 << (k & 7))) !== 0;
+}
+
+// Solido para o corpo do personagem? Amostra o centro + 4 pontos no raio do corpo
+// (evita o boneco "afundar" na parede quando a celula do grid tem 2 m).
+function arenaSolidAt(x, z, r) {
+  if (!ARENA || !ARENA.occluders) return false;
+  if (arenaBlockedAt(x, z)) return true;
+  const rr = r === undefined ? 0.6 : r;
+  return arenaBlockedAt(x + rr, z) || arenaBlockedAt(x - rr, z) ||
+         arenaBlockedAt(x, z + rr) || arenaBlockedAt(x, z - rr);
+}
+
+// Colisao com as construcoes: movimento completo, senao desliza em um dos eixos.
+// Se o personagem esta DENTRO do volume (teleporte/kawarimi/empurrao), ele e
+// ejetado para o ponto livre mais proximo — nunca "atravessa" para sair.
+function nearestFreePoint(x, z, maxR) {
+  if (!arenaSolidAt(x, z)) return { x, z };
+  const lim = maxR || 8;
+  for (let r = 0.6; r <= lim; r += 0.6) {
+    for (let a = 0; a < 16; a++) {
+      const ang = a * Math.PI / 8;
+      const px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r;
+      if (!arenaSolidAt(px, pz)) return { x: px, z: pz };
+    }
+  }
+  return null;
+}
+
+function resolveArenaCollision(fromX, fromZ, toX, toZ) {
+  if (!ARENA || !ARENA.occluders) return { x: toX, z: toZ };
+  if (arenaSolidAt(fromX, fromZ)) {
+    const esc = nearestFreePoint(fromX, fromZ, 6);
+    return esc ? esc : { x: fromX, z: fromZ };
+  }
+  if (!arenaSolidAt(toX, toZ)) return { x: toX, z: toZ };
+  const slideX = arenaSolidAt(toX, fromZ) ? null : { x: toX, z: fromZ };
+  const slideZ = arenaSolidAt(fromX, toZ) ? null : { x: fromX, z: toZ };
+  if (slideX && slideZ) {
+    // os dois eixos separados estao livres: escolhe o que avanca mais
+    return (Math.abs(toX - fromX) >= Math.abs(toZ - fromZ)) ? slideX : slideZ;
+  }
+  return slideX || slideZ || { x: fromX, z: fromZ };
+}
+
+// Retorna 1 (livre) ou a fracao da distancia jogador->camera antes do obstaculo.
+// Hooks de validacao (E2E): colisao/oclusao do mapa da vila
+window.__arenaSolidAt = (x, z, r) => arenaSolidAt(x, z, r);
+window.__resolveArenaCollision = (ax, az, bx, bz) => resolveArenaCollision(ax, az, bx, bz);
+
+function cameraOcclusionScale(px, pz, tx, tz) {
+  const g = ARENA && ARENA.occluders;
+  if (!g) return 1;
+  const dx = tx - px, dz = tz - pz;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 6) return 1;
+  const step = Math.max(1.5, g.cell * 0.75);
+  const steps = Math.ceil(dist / step);
+  for (let i = 1; i <= steps; i++) {
+    const d = i * step;
+    if (d < 4) continue; // ignora o corpo do proprio jogador
+    const t = Math.min(1, d / dist);
+    if (arenaBlockedAt(px + dx * t, pz + dz * t)) {
+      return Math.max(0.16, (d - step) / dist);
+    }
+  }
+  return 1;
+}
+
 function updateCameraAndHUD() {
+  // AUDIT-HUD: FPS real no lugar do ping decorativo (antes: ponto verde fixo, sem valor)
+  const _fpsEl = document.getElementById('hud-fps');
+  if (_fpsEl) {
+    const _nowF = performance.now();
+    _fpsEl._n = (_fpsEl._n || 0) + 1;
+    if (!_fpsEl._startF) _fpsEl._startF = _nowF;
+    const _elapsedF = _nowF - _fpsEl._startF;
+    if (_elapsedF >= 500) {
+      const _fps = Math.max(1, Math.round((_fpsEl._n * 1000) / _elapsedF));
+      _fpsEl._n = 0; _fpsEl._startF = _nowF;
+      _fpsEl.textContent = `${_fps} FPS`;
+      const _pill = _fpsEl.parentElement;
+      _pill.classList.toggle('fps-ok', _fps >= 50);
+      _pill.classList.toggle('fps-warn', _fps >= 30 && _fps < 50);
+      _pill.classList.toggle('fps-low', _fps < 30);
+    }
+  }
   if (cameraMode === 'cinematic' || cameraMode === 'free') return;
   const player = units.find(u => u.isPlayer);
   if (!player) return;
 
   if (cameraMode === 'moba') {
-    const targetCamPos = new THREE.Vector3(player.x, 38, player.z + 32);
+    const targetCamPos = new THREE.Vector3(player.x, 30, player.z + 25); // AUDIT-VIS: MOBA mais perto (38/32 → efeitos ilegíveis de cima)
+    targetCamPos.x = clampCamera(targetCamPos.x); targetCamPos.z = clampCamera(targetCamPos.z); targetCamPos.y = Math.max(2.2, targetCamPos.y); // AUDIT-REVIEW P3: MOBA clampado à arena (player na borda não projeta a câmera p/ fora)
+    // Oclusao: se ha predio entre o jogador e a camera, aproxima (visao quase de cima)
+    const occM = cameraOcclusionScale(player.x, player.z, targetCamPos.x, targetCamPos.z);
+    if (occM < 1) {
+      targetCamPos.x = player.x + (targetCamPos.x - player.x) * occM;
+      targetCamPos.z = player.z + (targetCamPos.z - player.z) * occM;
+      targetCamPos.y = 6 + 24 * occM;
+    }
     camera.position.lerp(targetCamPos, 0.12);
     camera.lookAt(player.x, 1.5, player.z - 2);
   } else {
@@ -6722,6 +7502,14 @@ function updateCameraAndHUD() {
       targetZ = player.z + (targetZ - player.z) * pushFactor;
     }
 
+    // 3b. Oclusao por predio (mapa da vila): puxa a camera para frente da parede
+    const occTp = cameraOcclusionScale(player.x, player.z, targetX, targetZ);
+    if (occTp < 1) {
+      targetX = player.x + (targetX - player.x) * occTp;
+      targetZ = player.z + (targetZ - player.z) * occTp;
+      targetY = 3.2 + (targetY - 3.2) * Math.max(0.35, occTp);
+    }
+
     // 4. Smooth camera follow with damping/lerp so fast turning does not cause visual glitches or inverted normals
     camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), 0.12);
 
@@ -6760,9 +7548,14 @@ function updateCameraAndHUD() {
   const _ucb = ultCineBlend();
   if (_ucb > 0.01) {
     const fx = Math.sin(player.rotY), fz = Math.cos(player.rotY);
-    const cinePos = new THREE.Vector3(player.x - fx * 7.2, 2.7, player.z - fz * 7.2);
+    const _udist = ultCine.dist || 9.5;
+    const _cdist = 9 + Math.min(9, _udist * 0.45); // AUDIT-VIS: recua proporcional ao alcance (melee incluso — esfera gigante a 10u estourava o frame)
+    const cinePos = new THREE.Vector3(player.x - fx * _cdist, 2.7 + _udist * 0.12, player.z - fz * _cdist); // AUDIT-VIS: alto o bastante p/ enxergar o ponto de impacto distante (2.7 fixo cortava o alvo no topo)
     camera.position.lerpVectors(camera.position, cinePos, Math.min(1, _ucb * 0.92));
-    camera.lookAt(player.x + fx * 2.0, 1.75, player.z + fz * 2.0);
+    const _cw = Math.max(0.45, Math.min(0.75, _udist / 26)); // AUDIT-VIS: peso caster↔impacto cresce com a distância
+    const _clx = ultCine.tx != null ? player.x + fx * 2.0 + (ultCine.tx - player.x) * _cw : player.x + fx * 2.0;
+    const _clz = ultCine.tz != null ? player.z + fz * 2.0 + (ultCine.tz - player.z) * _cw : player.z + fz * 2.0;
+    camera.lookAt(_clx, 1.75, _clz);
   }
 
   // Update Player HUD Bars & Storm Ghost Trails
@@ -6777,7 +7570,9 @@ function updateCameraAndHUD() {
   if (ckGhostEl) ckGhostEl.style.width = `${ckPct}%`;
   document.getElementById('hud-ck-text').textContent = `CHAKRA ${Math.floor(player.chakra)} / ${player.maxChakra}`;
   document.getElementById('hud-player-lvl').textContent = `Nv.${player.level}`;
-  document.getElementById('hud-kda').textContent = `ABATES: ${player.kills}  |  MORTES: ${player.deaths}  |  ASSIST: ${player.assists || 0}`;
+  document.getElementById('hud-kda').textContent = (activeMatchCfg && activeMatchCfg.mode === 'br') // AUDIT-HUD: BR solo não tem assistências — deck mostra só abates/mortes
+    ? `ABATES: ${player.kills}  |  MORTES: ${player.deaths}`
+    : `ABATES: ${player.kills}  |  MORTES: ${player.deaths}  |  ASSIST: ${player.assists || 0}`;
 
   const hpGaugeEl = document.getElementById('hud-hp-gauge');
   if (hpGaugeEl) hpGaugeEl.classList.toggle('low-hp', hpPct <= 30 && player.deadTimer <= 0);
@@ -6902,8 +7697,11 @@ function updateCameraAndHUD() {
       if (!topIcon.classList.contains('dead')) topIcon.classList.add('dead');
       if (aliveDot) aliveDot.style.display = 'none';
       if (cdEl) {
-        cdEl.style.display = 'flex';
-        renderSkinDigits(cdEl, Math.ceil(u.deadTimer));
+        if (activeMatchCfg.respawn == null) cdEl.style.display = 'none'; // AUDIT-REVIEW P3: BR morto permanente não mostra contagem 999
+        else {
+          cdEl.style.display = 'flex';
+          renderSkinDigits(cdEl, Math.ceil(u.deadTimer));
+        }
       }
     } else {
       if (topIcon.classList.contains('dead')) topIcon.classList.remove('dead');
@@ -7096,7 +7894,7 @@ function animate(now) {
     }
     if (lobbyHeroMesh) {
       if (!mouseDown) lobbyHeroMesh.rotation.y += dt * 0.55;
-      const isActionPose = (lobbyPreviewPose === 'attack' || lobbyPreviewPose === 'attack2' || lobbyPreviewPose === 'attack3' || lobbyPreviewPose === 'jutsu' || lobbyPreviewPose === 'ult');
+      const isActionPose = (lobbyPreviewPose === 'attack' || lobbyPreviewPose === 'attack2' || lobbyPreviewPose === 'attack3' || lobbyPreviewPose === 'jutsu' || lobbyPreviewPose === 'ult' || lobbyPreviewPose === 'dash'); // AUDIT-REVIEW P3: dash do preview cicla como ação (senão congela no frame 0)
       const previewTimer = isActionPose
         ? 0.85 - (elapsed % 0.85)
         : elapsed;
@@ -7147,6 +7945,9 @@ async function init() {
     </div>
   `).join('');
 
+  const _rcEl = document.querySelector('.roster-count');
+  if (_rcEl) _rcEl.textContent = String(rosterMeta.length); // AUDIT-LOBBY: selo era "10" fixo com 12 cards renderizados
+
   gridEl.querySelectorAll('.roster-card').forEach(card => {
     card.addEventListener('click', () => {
       sfx.init();
@@ -7158,20 +7959,28 @@ async function init() {
   await selectLobbyHero('1nrt');
 
   initLobbyNav();
-  window.__ajustesReady = true; // W1.2.3: TODOS os listeners do lobby attached — sinal E2E determinístico
   renderCollectionPage();
   renderArenaPage();
   renderProfilePage();
   setLobbyPage('play');
+  window.__ajustesReady = true; // AUDIT-LOBBY: sinal só depois dos renders (antes era setado antes deles — prometia pronto antes da hora)
 
   // Pointer events for lobby rotation and 3rd-person camera rotation
   let rightMouseDown = false;
+  let lobbyDragX = null; // AUDIT-LOBBY: delta por clientX no touch (pointer touch não tem movementX)
   window.addEventListener('contextmenu', (e) => {
     if (matchActive) e.preventDefault();
   });
 
   window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return; // PV1.4c: touch tem controles proprios (joystick/cluster)
+    if (e.pointerType === 'touch') {
+      // AUDIT-LOBBY: no lobby o arrastar gira o ninja também no touch (a dica "Arraste..." prometia isso);
+      // em partida o bail original segue valendo (joystick/cluster PV1.4c)
+      if (!matchActive && e.target && e.target.closest && !e.target.closest('button, #mode-picker, .mode-chip, .arena-chip, #controls-drawer, .controls-cheat-sheet, .hud-top-bar, .moba-ability-btn, .skill-slot, .roster-card, .hero-details-panel, .squad-panel, .lobby-header, .mode-banner, .hero-stage-cta, .pedestal-hint, input')) {
+        mouseDown = true; lobbyDragX = e.clientX;
+      }
+      return;
+    }
     if (e.button === 2) {
       rightMouseDown = true;
     } else if (e.button === 0) {
@@ -7185,12 +7994,14 @@ async function init() {
 
   window.addEventListener('pointerup', (e) => {
     if (e.button === 2) rightMouseDown = false;
-    else if (e.button === 0) mouseDown = false;
+    else if (e.button === 0) { mouseDown = false; lobbyDragX = null; } // AUDIT-LOBBY
   });
 
   window.addEventListener('pointermove', (e) => {
     if (!matchActive && mouseDown && lobbyHeroMesh) {
-      lobbyHeroMesh.rotation.y += e.movementX * 0.012;
+      const _dx = lobbyDragX != null ? (e.clientX - lobbyDragX) : (e.movementX || 0); // AUDIT-LOBBY: touch usa delta de clientX
+      if (lobbyDragX != null) lobbyDragX = e.clientX;
+      lobbyHeroMesh.rotation.y += _dx * 0.012;
     } else if (matchActive && cameraMode === 'thirdperson' && !window.__DEVICE.isTouch && (rightMouseDown || mouseDown)) {
       tpCamYaw -= e.movementX * 0.005;
       tpCamPitch = THREE.MathUtils.clamp(tpCamPitch + e.movementY * 0.003, 0.05, 0.75);
@@ -7401,10 +8212,10 @@ Object.defineProperty(window, 'cameraMode', {
     if (v === 'thirdperson' && p) {
       tpCamYaw = p.rotY;
       tpCamPitch = 0.32;
-      const camHorizDist = Math.cos(tpCamPitch) * 13.5;
+      const camHorizDist = Math.cos(tpCamPitch) * 16; // AUDIT-FIX: casa com follow camDist=16 (PV4.2)
       const snapX = clampCamera(p.x - Math.sin(tpCamYaw) * camHorizDist);
       const snapZ = clampCamera(p.z - Math.cos(tpCamYaw) * camHorizDist);
-      const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 13.5);
+      const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 16);
       camera.position.set(snapX, snapY, snapZ);
       camera.lookAt(p.x + Math.sin(tpCamYaw) * 6, 2.8, p.z + Math.cos(tpCamYaw) * 6);
     }
@@ -7418,10 +8229,10 @@ Object.defineProperty(window, 'tpCamYaw', {
     if (cameraMode === 'thirdperson') {
       const p = units.find(u => u.isPlayer);
       if (p) {
-        const camHorizDist = Math.cos(tpCamPitch) * 13.5;
+        const camHorizDist = Math.cos(tpCamPitch) * 16; // AUDIT-FIX: casa com follow camDist=16 (PV4.2)
         const snapX = clampCamera(p.x - Math.sin(tpCamYaw) * camHorizDist);
         const snapZ = clampCamera(p.z - Math.cos(tpCamYaw) * camHorizDist);
-        const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 13.5);
+        const snapY = Math.max(2.2, 3.2 + Math.sin(tpCamPitch) * 16);
         camera.position.set(snapX, snapY, snapZ);
         let lookX = clampCamera(p.x + Math.sin(tpCamYaw) * 6);
         let lookY = Math.max(2.2, 3.0);
@@ -7538,7 +8349,8 @@ init().catch(err => { console.error('[NUBA] BOOT FALHOU:', err); }); // P0 harde
         }
         executeSkill(player, slot);
       }
-      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) {} }
+      // só vibra com ativação real do usuário — evita warning de política em eventos sintéticos
+      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.isActive)) { try { navigator.vibrate(12); } catch (err) {} }
       btn.classList.add('pressed');
     });
     const up = () => {
@@ -7581,7 +8393,7 @@ function cleanupBRVisuals() {
 async function startBRMatch(CFG, playerHero, others) {
   let layout = null;
   try {
-    layout = await fetch('assets/data/br_vila_layout.json?v=9').then(r => r.json());
+    layout = await fetch('assets/data/br_vila_layout.json?v=10').then(r => r.json());
   } catch (e) { console.warn('[PV2] layout BR indisponivel — usando anel geometrico', e); }
   const ring = (layout && Array.isArray(layout.spawnRing) && layout.spawnRing.length >= CFG.players)
     ? layout.spawnRing : null;
@@ -7615,7 +8427,16 @@ async function startBRMatch(CFG, playerHero, others) {
     const auraMesh = createHeroAwakeningAuraMesh(h2.id, h2.color || 0xff7b00);
     auraMesh.visible = false;
     mesh.add(auraMesh);
-    const sp = ring ? ring[i] : { x: Math.cos(i / roster.length * Math.PI * 2) * (zoneStart * 0.8), z: Math.sin(i / roster.length * Math.PI * 2) * (zoneStart * 0.8) };
+    const spRaw = ring ? ring[i] : { x: Math.cos(i / roster.length * Math.PI * 2) * (zoneStart * 0.8), z: Math.sin(i / roster.length * Math.PI * 2) * (zoneStart * 0.8) };
+    // AUDIT-EXCEL: garante spawn DENTRO da zona inicial (spawnRing do layout é centrado em 0,0 e a zona em -10,0 — o ponto leste caía ~4u fora e tomava dano de 結界 no nascimento)
+    const sp = { x: spRaw.x, z: spRaw.z };
+    const _sd = Math.hypot(sp.x - brState.center.x, sp.z - brState.center.z);
+    const _maxSpawnR = zoneStart - 4;
+    if (_sd > _maxSpawnR) {
+      const _k = _maxSpawnR / _sd;
+      sp.x = brState.center.x + (sp.x - brState.center.x) * _k;
+      sp.z = brState.center.z + (sp.z - brState.center.z) * _k;
+    }
     mesh.position.set(sp.x, 0, sp.z);
     arenaGroup.add(mesh);
     const labelEl = document.createElement('div');
@@ -7666,7 +8487,7 @@ async function startBRMatch(CFG, playerHero, others) {
   const chestPos = (layout && Array.isArray(layout.chests)) ? layout.chests : [];
   for (const cp of chestPos) {
     const cm = new THREE.Mesh(chestGeo, chestMat);
-    cm.position.set(cp.x, 0.9, cp.z);
+    cm.position.set(cp.x, 0.6, cp.z);
     arenaGroup.add(cm);
     brState.chests.push({ x: cp.x, z: cp.z, mesh: cm, taken: false, bob: Math.random() * Math.PI * 2 });
   }
@@ -7723,7 +8544,7 @@ function updateBR(dt) {
   for (const ch of brState.chests) {
     if (ch.taken) continue;
     ch.bob += dt * 2.4;
-    ch.mesh.position.y = 0.9 + Math.sin(ch.bob) * 0.18;
+    ch.mesh.position.y = 0.6 + Math.sin(ch.bob) * 0.12;
     ch.mesh.rotation.y += dt * 1.2;
     for (const u of alive) {
       if (Math.hypot(u.x - ch.x, u.z - ch.z) < 2.6) {

@@ -89,7 +89,7 @@ async def main():
                   const p = window.units.find(u => u.isPlayer);
                   const out = [];
                   p.mesh.parent.children.forEach(g => {
-                    if (g.type === 'Group' && g.scale.x < 0.5 && g.children.length) {
+                    if (g.type === 'Group' && ((g.userData && g.userData.isExtractedVfx) || g.scale.x < 0.5) && g.children.length) {
                       const b = new THREE.Box3().setFromObject(g);
                       out.push({ s: +g.scale.x.toFixed(4), ext: [+(b.max.x-b.min.x).toFixed(2), +(b.max.y-b.min.y).toFixed(2), +(b.max.z-b.min.z).toFixed(2)] });
                     }

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NUBA" />
-  <link rel="stylesheet" href="styles.css?v=38" />
+  <link rel="stylesheet" href="styles.css?v=53" />
   <script type="importmap">
     {
       "imports": {
@@ -39,14 +39,15 @@
       <div class="title-chakra title-chakra-a"></div>
       <div class="title-chakra title-chakra-b"></div>
       <div class="title-chakra title-chakra-c"></div>
+      <div class="title-flame title-flame-a" aria-hidden="true"></div>
+      <div class="title-flame title-flame-b" aria-hidden="true"></div>
       <div class="title-mist"></div>
     </div>
     <div class="title-inner">
       <div class="title-kanji-top" aria-hidden="true">忍</div>
       <h1 class="title-logo">
-        <span class="title-logo-jp">N U B A</span>
-        <span class="title-logo-rule" aria-hidden="true"></span>
-        <span class="title-logo-sub">NINJA ULTIMATE BATTLE ARENA</span>
+        <img class="title-logo-img" src="assets/logo/logo.webp" alt="NUBA — Naruto Ultimate Battle Arena" />
+        <span class="sr-only">NUBA</span>
       </h1>
       <p class="title-tagline">忍 − Arena MOBA mobile</p>
       <button id="btn-title-play" class="title-play" type="button">
@@ -138,14 +139,14 @@
       <div class="lobby-actions-top">
         <div class="currency-pill" title="Ryō acumulado">
           <img src="assets/ui/skin/orb_dark.png" alt="" aria-hidden="true" />
-          <span id="lobby-ryo">12.450</span>
+          <span id="lobby-ryo">0</span>
           <small>RYO</small>
         </div>
         <div class="player-chip" title="Sua conta">
           <img class="player-chip-avatar" src="assets/portraits/1nrt.png" alt="" aria-hidden="true" />
           <div class="player-chip-meta">
-            <strong>Shinobi_117</strong>
-            <span id="lobby-level">Nível 12 • Konoha</span>
+            <strong id="lobby-name">Shinobi_117</strong>
+            <span id="lobby-level">Nível 1 • Konoha</span>
           </div>
         </div>
       </div>
@@ -156,42 +157,42 @@
       <!-- Column 1: Squad 5v5, rival, chat -->
       <section class="roster-panel squad-panel">
         <div class="panel-title">
-          <span>ESQUADRÃO 5v5</span>
+          <span>ESQUADRÃO 3v3</span>
           <span class="queue-state"><span class="queue-dot"></span>FILA ABERTA</span>
         </div>
 
         <div class="squad-block blue-team">
-          <span class="team-label">SEU TIME — KONOHA</span>
+          <span class="team-label">TIME AZUL • FOLHA (VOCÊ)</span>
           <div id="lobby-blue-team" class="team-slots"></div>
         </div>
 
         <div class="vs-divider">
           <img src="assets/ui/xcmn_vs.png" alt="VS" class="vs-storm-badge" />
-          <span class="vs-caption">COMBATE MORTAL 5v5</span>
+          <span class="vs-caption">COMBATE MORTAL 3v3</span>
         </div>
 
         <div class="squad-block red-team">
-          <span class="team-label">RIVAIS — BOTS IA</span>
+          <span class="team-label">TIME VERMELHO • AKATSUKI (IA)</span>
           <div id="lobby-red-team" class="team-slots"></div>
         </div>
 
         <div class="squad-chat">
           <div class="squad-chat-head">CHAT DO ESQUADRÃO</div>
           <ul class="chat-lines">
-            <li><b>Kakashi</b> Vamos abrir com formação de reconhecimento.</li>
-            <li><b>Sakura</b> Eu cubro a linha de frente.</li>
-            <li class="chat-system">Buscando partida... 5 de 10 ninjas prontos.</li>
+            <li><b id="chat-speaker-1">Sasuke</b><span id="chat-line-1"> Vamos abrir com formação de reconhecimento.</span></li>
+            <li><b id="chat-speaker-2">Sakura</b><span id="chat-line-2"> Eu cubro a linha de frente.</span></li>
+            <li id="chat-system-line" class="chat-system">Buscando partida... 3 de 6 ninjas prontos.</li>
           </ul>
-          <div class="chat-input-row">PRESSIONE <kbd>ENTER</kbd> PARA CONVERSAR</div>
+          <input id="chat-input" class="chat-input-row" type="text" maxlength="90" autocomplete="off" placeholder="PRESSIONE ENTER PARA CONVERSAR" aria-label="Mensagem do esquadrão" />
         </div>
       </section>
 
       <!-- Column 2: palco 3D do ninja + fila -->
       <section class="hero-stage-center">
         <div class="mode-banner">
-          <span class="mode-kicker">MODO DE JOGO</span>
-          <strong>5v5 SHINOBI COMBATE MORTAL</strong>
-          <span class="mode-sub">Meta: 30 abates • Renascimento no santuário</span>
+          <span class="mode-kicker">FILA RANQUEADA • KONOHA</span>
+          <strong>3v3 SHINOBI COMBATE MORTAL</strong>
+          <span class="mode-sub">Meta: 15 abates • 3 min • Renascimento no santuário</span>
         </div>
 
         <div class="pedestal-hint">Arraste para girar o ninja em 360°</div>
@@ -209,14 +210,14 @@
             <span class="queue-dot"></span>
             <div>
               <strong>FILA ABERTA</strong>
-              <small>5/10 prontos • 00:12</small>
+              <small>3/6 prontos • 00:00</small>
             </div>
           </div>
           <button id="btn-toggle-wireframe" class="pill-btn">MALHA 3D: DESLIGADA</button>
-          <button id="btn-toggle-pose" class="pill-btn">Animar Pose (PARADO)</button>
+          <button id="btn-toggle-pose" class="pill-btn">Animar: PARADO (POSTURA)</button>
           <button id="btn-start-match" class="btn-start-match">
             <span>PRONTO — INICIAR PARTIDA</span>
-            <small>10 ninjas 3D • Arena Exame Chūnin</small>
+            <small>6 ninjas 3D • Coliseu</small>
           </button>
         </div>
       </section>
@@ -226,7 +227,7 @@
         <div class="panel-title skin-title-rule">
           <img class="rule-ornament" src="assets/ui/skin/swirl.png" alt="" aria-hidden="true" />
           <span>SELECIONE SEU NINJA</span>
-          <span class="roster-count">10</span>
+          <span class="roster-count">12</span>
         </div>
         <div id="roster-grid" class="roster-grid"></div>
 
@@ -278,10 +279,10 @@
         <div class="page-head-title">
           <span class="page-kicker">COLEÇÃO SHINOBI</span>
           <h2>NINJAS DISPONÍVEIS</h2>
-          <p>10 lutadores extraídos do databook do APK. Clique em um ninja para carregá-lo no palco 3D.</p>
+          <p><span id="collection-intro-count">12</span> lutadores extraídos do databook do APK. Clique em um ninja para carregá-lo no palco 3D.</p>
         </div>
         <div class="page-head-metrics">
-          <span><strong id="collection-count">10</strong> / 10 desbloqueados</span>
+          <span><strong id="collection-count">12</strong> / <span id="collection-total">12</span> ninjas</span>
           <span class="page-chip">TEMPORADA 1</span>
         </div>
       </div>
@@ -309,7 +310,7 @@
           <p>Palcos 3D originais do jogo. Selecionar uma arena recarrega o mapa e recalcula os limites de combate.</p>
         </div>
         <div class="page-head-metrics">
-          <span><strong id="arena-page-count">8</strong> arenas</span>
+          <span><strong id="arena-page-count">9</strong> arenas</span>
           <span class="page-chip">COMBATE MORTAL</span>
         </div>
       </div>
@@ -470,7 +471,7 @@
         <img class="hud-storm-logo" src="assets/logo/logo.webp" alt="Logo NUBA" aria-hidden="true" />
         <span class="nuba-logo-txt">NUBA</span>
         <span class="nuba-sub-tag">5v5 MOBA</span>
-        <span class="hud-live-ping"><span class="ping-dot"></span></span>
+        <span class="hud-live-ping fps-ok" title="FPS real da sessão"><span class="ping-dot"></span><span id="hud-fps" class="hud-fps">-- FPS</span></span>
       </div>
 
       <div class="moba-scoreboard-strip">
@@ -486,26 +487,10 @@
           <img class="storm-vs-crest" src="assets/ui/xcmn_vs.png" alt="VS" />
           <div id="match-timer" class="match-clock">05:00</div>
           <span class="match-goal-txt">META: 30 ABATES</span>
-          <div id="br-hud"><span class="br-alive-label">VIVOS</span> <span id="br-alive" data-digits="true">10</span> <span class="br-phase" id="br-phase">FASE 0/6</span></div>
-          <div id="training-hud">
-            <div class="trn-head"><span class="trn-kanji">訓練</span> CAMPO DE TREINAMENTO</div>
-            <div class="trn-grid">
-              <span class="trn-k">ÚLTIMO</span><b class="trn-v" id="trn-last">0</b>
-              <span class="trn-k">COMBO</span><b class="trn-v" id="trn-combo">0</b>
-              <span class="trn-k">DANO DO COMBO</span><b class="trn-v" id="trn-combo-dmg">0</b>
-              <span class="trn-k">MAIOR COMBO</span><b class="trn-v" id="trn-best-combo">0</b>
-              <span class="trn-k">DANO TOTAL</span><b class="trn-v trn-hot" id="trn-total">0</b>
-              <span class="trn-k">DPS</span><b class="trn-v" id="trn-dps">0</b>
-              <span class="trn-k">GOLPES</span><b class="trn-v" id="trn-hits">0</b>
-            </div>
-            <div class="trn-bell-row">
-              <span class="trn-bell-ico">鈴</span><b id="trn-bells">0</b><span class="trn-bell-of">/2</span>
-              <span id="trn-bell-timer"></span>
-              <button type="button" id="trn-bell-btn">TESTE DOS SINOS</button>
-              <button type="button" id="trn-reset-btn">RESET (T)</button>
-            </div>
-            <div class="trn-hint">B Teste dos Sinos · T reset · os bonecos não revidam</div>
+          <div class="score-momentum-bar" aria-hidden="true">
+            <div id="score-momentum-blue" class="momentum-fill blue" style="width: 50%"></div>
           </div>
+          <div id="br-hud"><span class="br-alive-label">VIVOS</span> <span id="br-alive" data-digits="true">10</span> <span class="br-phase" id="br-phase">FASE 0/6</span></div>
         </div>
 
         <!-- Red Team (Rivais) -->
@@ -523,6 +508,64 @@
         <button id="btn-back-lobby" class="hud-top-btn danger" title="Voltar ao Menu">✕ Sair</button>
       </div>
     </header>
+
+    <!-- Target Lock-On Enemy Fighter Bar (Storm Arena Style) -->
+    <div id="hud-target-frame" class="hud-target-frame hidden" aria-hidden="true">
+      <div class="target-lock-reticle">
+        <img class="target-reticle-img" src="assets/ui/skin/cursor.png" alt="" aria-hidden="true" />
+        <span>標的</span>
+      </div>
+      <div class="target-avatar-box">
+        <img id="hud-target-portrait" src="assets/portraits/1ssk.png" alt="" />
+        <span id="hud-target-lvl" class="target-lvl">Nv.1</span>
+      </div>
+      <div class="target-vitals">
+        <div class="target-meta-row">
+          <span id="hud-target-name" class="target-name">SASUKE UCHIHA</span>
+          <span id="hud-target-dist" class="target-dist">8m</span>
+        </div>
+        <div class="target-hp-track">
+          <div id="hud-target-hp-ghost" class="target-hp-ghost" style="width: 100%"></div>
+          <div id="hud-target-hp-fill" class="target-hp-fill" style="width: 100%"></div>
+          <span id="hud-target-hp-text" class="target-hp-num">920 / 920</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- AUDIT-HUD: painel de treino FORA da top bar — lá dentro, backdrop-filter+overflow:hidden da barra
+         criava containing block p/ o fixed e clipava o painel (display:flex mas invisível em jogo) -->
+    <div id="training-hud">
+      <div class="trn-head"><span class="trn-kanji">訓練</span> CAMPO DE TREINAMENTO</div>
+      <div class="trn-grid">
+        <span class="trn-k">ÚLTIMO</span><b class="trn-v" id="trn-last">0</b>
+        <span class="trn-k">COMBO</span><b class="trn-v" id="trn-combo">0</b>
+        <span class="trn-k">DANO DO COMBO</span><b class="trn-v" id="trn-combo-dmg">0</b>
+        <span class="trn-k">MAIOR COMBO</span><b class="trn-v" id="trn-best-combo">0</b>
+        <span class="trn-k">DANO TOTAL</span><b class="trn-v trn-hot" id="trn-total">0</b>
+        <span class="trn-k">DPS</span><b class="trn-v" id="trn-dps">0</b>
+        <span class="trn-k">GOLPES</span><b class="trn-v" id="trn-hits">0</b>
+      </div>
+      <div class="trn-bell-row">
+        <span class="trn-bell-ico">鈴</span><b id="trn-bells">0</b><span class="trn-bell-of">/2</span>
+        <span id="trn-bell-timer"></span>
+        <button type="button" id="trn-bell-btn">TESTE DOS SINOS</button>
+        <button type="button" id="trn-reset-btn">RESET (T)</button>
+      </div>
+      <div class="trn-hint">B Teste dos Sinos · T reset · os bonecos não revidam</div>
+    </div>
+
+    <!-- Live Anime Action Hit Combo Counter -->
+    <div id="hud-combo-counter" class="hud-combo-counter hidden" aria-hidden="true">
+      <img class="combo-flare-bg" src="assets/ui/skin/ougi_flare.png" alt="" aria-hidden="true" />
+      <div class="combo-hit-row">
+        <span id="hud-combo-hits" class="combo-hits-num">3</span>
+        <div class="combo-hit-labels">
+          <span id="hud-combo-rank" class="combo-kanji">連撃</span>
+          <span class="combo-hits-word">HITS!</span>
+        </div>
+      </div>
+      <div class="combo-dmg-pill">DANO <strong id="hud-combo-dmg">280</strong></div>
+    </div>
 
     <!-- Kill Feed (Top Right, Clean & Non-Obstructive) -->
     <div id="kill-feed" class="kill-feed"></div>
@@ -563,7 +606,7 @@
     <footer class="hud-bottom-moba">
       <!-- Left: Arena Minimap -->
       <div class="minimap-bezel">
-        <div class="minimap-title-bar"><span id="minimap-arena-name">ARENA Coliseu</span> <code>5v5</code></div>
+        <div class="minimap-title-bar"><span id="minimap-arena-name">ARENA Coliseu</span> <code id="minimap-mode-tag">5v5</code></div>
         <canvas id="minimap-canvas" width="140" height="140"></canvas>
       </div>
 
@@ -579,17 +622,24 @@
           </div>
 
           <div class="vital-gauges-col">
-            <div class="moba-gauge hp-gauge">
+            <div class="hud-fighter-header">
+              <span id="hud-player-hero-name" class="hud-hero-name-tag">NARUTO UZUMAKI</span>
+              <div class="sub-status-line">
+                <span id="hud-kda" class="kda-txt">ABATES: 0 | MORTES: 0</span>
+                <span id="hud-awakening-state" class="awake-badge hidden">覚醒 MODO DESPERTAR</span>
+              </div>
+            </div>
+            <div class="moba-gauge hp-gauge" id="hud-hp-gauge">
+              <div id="hud-hp-ghost" class="gauge-bar-ghost hp-ghost" style="width: 100%"></div>
               <div id="hud-hp-fill" class="gauge-bar-fill" style="width: 100%"></div>
+              <div class="gauge-ticks" aria-hidden="true"></div>
               <span id="hud-hp-text" class="gauge-num">VIDA 1000 / 1000</span>
             </div>
-            <div class="moba-gauge chakra-gauge">
+            <div class="moba-gauge chakra-gauge" id="hud-ck-gauge">
+              <div id="hud-ck-ghost" class="gauge-bar-ghost ck-ghost" style="width: 100%"></div>
               <div id="hud-ck-fill" class="gauge-bar-fill" style="width: 100%"></div>
+              <div class="gauge-ticks" aria-hidden="true"></div>
               <span id="hud-ck-text" class="gauge-num">CHAKRA 100 / 100</span>
-            </div>
-            <div class="sub-status-line">
-              <span id="hud-kda" class="kda-txt">ABATES: 0 | MORTES: 0</span>
-              <span id="hud-awakening-state" class="awake-badge hidden">覚醒 MODO DESPERTAR</span>
             </div>
           </div>
         </div>
@@ -613,7 +663,7 @@
             <img class="ability-icon" src="assets/ui/skin/icon_q.png" alt="" />
             <div class="ability-body">
               <span class="ability-name" id="sk-name-q">Rasengan</span>
-              <span class="ability-cost">25 CK</span>
+              <span class="ability-cost" id="sk-cost-q">25 CK</span>
             </div>
             <div class="cd-radial-overlay" id="cd-q"></div>
           </button>
@@ -624,7 +674,7 @@
             <img class="ability-icon" src="assets/ui/skin/icon_w.png" alt="" />
             <div class="ability-body">
               <span class="ability-name" id="sk-name-w">Kage Bunshin</span>
-              <span class="ability-cost">20 CK</span>
+              <span class="ability-cost" id="sk-cost-w">20 CK</span>
             </div>
             <div class="cd-radial-overlay" id="cd-w"></div>
           </button>
@@ -635,7 +685,7 @@
             <img class="ability-icon" src="assets/ui/skin/icon_e.png" alt="" />
             <div class="ability-body">
               <span class="ability-name" id="sk-name-e">Kawarimi</span>
-              <span class="ability-cost">15 CK</span>
+              <span class="ability-cost" id="sk-cost-e">15 CK</span>
             </div>
             <div class="cd-radial-overlay" id="cd-e"></div>
           </button>
@@ -643,10 +693,11 @@
           <!-- Ultimate / Awakening Ougi (R / 4) -->
           <button class="moba-ability-btn ultimate" data-slot="r" id="slot-r" title="Ougi Supremo Secreto (Tecla R ou 4)">
             <span class="ability-key">R</span>
+            <span class="ult-ready-tag" aria-hidden="true">奥義</span>
             <img class="ability-icon" src="assets/ui/skin/icon_r.png" alt="" />
             <div class="ability-body">
               <span class="ability-name" id="sk-name-r">Ougi Supremo</span>
-              <span class="ability-cost">50 CK</span>
+              <span class="ability-cost" id="sk-cost-r">50 CK</span>
             </div>
             <div class="cd-radial-overlay" id="cd-r"></div>
           </button>
@@ -723,7 +774,7 @@
       <div class="scoreboard-card" data-skin-frame="result">
         <div class="scoreboard-header">
           <div class="sb-title-group">
-            <span class="sb-badge">PLACAR 5v5 SHINOBI</span>
+            <span class="sb-badge" id="scoreboard-mode-badge">PLACAR 5v5 SHINOBI</span>
             <h2 class="sb-title">ESTATÍSTICAS DA PARTIDA <small class="sb-key-pill">TAB</small></h2>
           </div>
           <div class="sb-match-meta">
@@ -815,9 +866,9 @@
         </div>
 
         <div class="mr-tables">
-          <div class="team-table-block blue-side">
+          <div class="team-table-block blue-side" id="mr-block-blue">
             <div class="team-table-title blue">
-              <span>木ノ葉 TIME KONOHA (AZUL)</span>
+              <span id="mr-title-blue">木ノ葉 TIME KONOHA (AZUL)</span>
               <span class="team-subtotal" id="mr-sub-blue">KDA: 0 / 0 / 0</span>
             </div>
             <table class="moba-stats-table">
@@ -827,9 +878,9 @@
               <tbody id="mr-tbody-blue"></tbody>
             </table>
           </div>
-          <div class="team-table-block red-side">
+          <div class="team-table-block red-side" id="mr-block-red">
             <div class="team-table-title red">
-              <span>敵 TIME RIVAL (VERMELHO)</span>
+              <span id="mr-title-red">敵 TIME RIVAL (VERMELHO)</span>
               <span class="team-subtotal" id="mr-sub-red">KDA: 0 / 0 / 0</span>
             </div>
             <table class="moba-stats-table">
@@ -849,6 +900,6 @@
     </div>
 
   <script src="vendor/gsap.min.js"></script>
-  <script type="module" src="game.js?v=55"></script>
+  <script type="module" src="game.js?v=100"></script>
 </body>
 </html>

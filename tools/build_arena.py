@@ -43,10 +43,11 @@ DROP_TEXTURE = ("shadow", "normal", "height", "_spec", "specular")
 
 
 def load_stage(stage_id):
-    path = os.path.join(STAGE_RAW, f"data_stage_{stage_id}.xfbin")
-    if os.path.exists(path):
-        with open(path, "rb") as f:
-            return f.read()
+    for fn in (f"data_stage_{stage_id}.xfbin", f"{stage_id}.xfbin"):  # AUDIT-SA00Z: raw do sa00z chama-se sa00z.xfbin
+        path = os.path.join(STAGE_RAW, fn)
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                return f.read()
     from tools.cpk_extract import read_by_name
     return read_by_name(f"{stage_id}.xfbin")
 
@@ -168,9 +169,12 @@ def build(stage_id, name=None, label=None, textures=True, max_dim=1024,
                 tex_chunks[ch_name] = f"arena/{stage_id}/{ch_name}.png"
 
     coord_map = {}
+    coord_by_name = {}  # AUDIT-SA00Z: fallback por nome quando (pbase,nome) não casa (coords em outra página)
     for tname, ch_name, cmap_idx, payload, pbase in chunks:
         if tname == "nuccChunkCoord" and len(payload) >= 36:
-            coord_map[(pbase, ch_name)] = struct.unpack(">9f", payload[:36])
+            trf = struct.unpack(">9f", payload[:36])
+            coord_map[(pbase, ch_name)] = trf
+            coord_by_name.setdefault(ch_name, trf)
 
     if textures:
         outdir = os.path.join(ARENA_OUT, stage_id)
@@ -208,7 +212,7 @@ def build(stage_id, name=None, label=None, textures=True, max_dim=1024,
             continue
         if should_drop_mesh(ch_name):
             continue
-        trf = coord_map.get((pbase, ch_name))
+        trf = coord_map.get((pbase, ch_name)) or coord_by_name.get(ch_name)  # AUDIT-SA00Z
         try:
             subs = decode_ndp3_mesh(payload, ch_name, is_character=False,
                                     coord_transform=trf)

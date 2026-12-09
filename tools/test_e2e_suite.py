@@ -176,6 +176,9 @@ class E2ETestRunner:
         self.results = []
 
     async def run_test(self, test_id, name, tier, test_fn):
+        only = os.environ.get('NUBA_ONLY')  # ex.: NUBA_ONLY=T4_S11 (iteracao local)
+        if only and not test_id.startswith(only):
+            return
         res = TestResult(test_id, name, tier)
         start_time = time.time()
         print(f"[{tier}] Running {test_id}: {name}...", end=" ", flush=True)
@@ -415,6 +418,7 @@ class E2ETestRunner:
             (() => {
                 const player = window.units.find(u => u.isPlayer);
                 player.animTimer = 0;
+                player.hitstun = 0; // AUDIT-REVIEW P2-7: lock de hitstun não pode comer o movimento do teste
                 player.deadTimer = 0;
                 player.state = 'idle';
                 return {
@@ -628,6 +632,7 @@ class E2ETestRunner:
                 const p = window.units.find(u => u.isPlayer);
                 p.chakra = 20;
                 p.cds.w = 0; p.cds.q = 0;
+                p.animTimer = 0; p.hitstun = 0; // AUDIT-REVIEW P2-7: stun não pode comer a carga do F
             })()
         """)
 
@@ -1146,6 +1151,7 @@ class E2ETestRunner:
                 const eCd = p.cds.e;
 
                 p.chakra = 20;
+                p.animTimer = 0; p.hitstun = 0; // AUDIT-REVIEW P1-2: kawarimi lock (animTimer) não pode comer a janela de carga do F
 
                 return {
                     qCdSet: qCd > 0,
@@ -1507,8 +1513,73 @@ class E2ETestRunner:
         assert res["stable"] is True, "refresh idempotente (seed estavel dentro do dia)"
 
 
+    async def test_s11_konoha_navigation(self):
+        """S11: BR na vila real (sa00z) - colisao com casas + bots contornam predios."""
+        ok = await self._t5_eval_slow("""(async () => {
+            try { await window.startMatch('br_vila'); return 'ok'; } catch (e) { return 'ERR:' + e.message; }
+        })()""", timeout=120.0)
+        assert ok == "ok", f"startMatch br_vila falhou: {ok}"
+        ready = await self._t5_wait_js("""!!(window.units && window.units.length === 10 &&
+                       window.ARENA && window.ARENA.occluders)""", tries=40, delay=0.5)
+        assert ready, "vila nao carregou (10 unidades + grid de oclusao)"
+        res = await self._t5_eval_slow("""(async () => {
+            const g = window.ARENA.occluders;
+            const chk = (px, pz) => {
+                const i = Math.floor((px - g.minX) / g.cell), j = Math.floor((pz - g.minZ) / g.cell);
+                if (i < 0 || j < 0 || i >= g.w || j >= g.h) return false;
+                const k = j * g.w + i;
+                return (g.bytes[k >> 3] & (1 << (k & 7))) !== 0;
+            };
+            // 1) spawn livre para todos
+            const spawnSolid = window.units.filter(u => chk(u.x, u.z)).length;
+            // 2) invariante por 18s: ninguem dentro de predio
+            const p0 = window.units.map(u => ({ x: u.x, z: u.z }));
+            let inside = 0, samples = 0, maxInside = 0;
+            for (let t = 0; t < 18; t++) {
+                await new Promise(r => setTimeout(r, 1000));
+                let now = 0;
+                for (const u of window.units) if (u.deadTimer <= 0 && chk(u.x, u.z)) now++;
+                inside += now; samples++; maxInside = Math.max(maxInside, now);
+            }
+            const moved = window.units.map((u, i) => Math.hypot(u.x - p0[i].x, u.z - p0[i].z));
+            // 3) resolveArenaCollision barra uma parede real
+            let wall = null;
+            for (let z = -80; z <= 200 && !wall; z += 2) {
+                for (let x = -90; x <= 90; x += 2) {
+                    if (chk(x, z) && !chk(x, z + 4) && !chk(x + 0.6, z + 4) && !chk(x - 0.6, z + 4)) { wall = { x, z }; break; }
+                }
+            }
+            let wallTest = null;
+            if (wall) {
+                let px = wall.x, pz = wall.z + 4.0;
+                for (let i = 0; i < 120; i++) {
+                    const c = window.__resolveArenaCollision(px, pz, px, pz - 0.2);
+                    if (Math.hypot(c.x - px, c.z - pz) < 1e-6) break;
+                    px = c.x; pz = c.z;
+                }
+                wallTest = { gap: +(pz - wall.z).toFixed(2), inside: chk(px, pz) };
+            }
+            return {
+                arena: window.ARENA.id,
+                spawnSolid,
+                avgInside: +(inside / samples).toFixed(2),
+                maxInside,
+                minMoved: +Math.min(...moved).toFixed(1),
+                p80Moved: +moved.slice().sort((a, b) => a - b)[Math.floor(moved.length * 0.8)].toFixed(1),
+                avgMoved: +(moved.reduce((a, b) => a + b, 0) / moved.length).toFixed(1),
+                wallTest,
+                zoneR: window.__matchState.br.zoneR
+            };
+        })()""", timeout=120.0)
+        assert res["arena"] == "sa00z", f"BR deveria usar o mapa da vila sa00z: {res}"
+        assert res["spawnSolid"] == 0, f"{res['spawnSolid']} unidades nasceram dentro de construcao"
+        assert res["maxInside"] == 0, f"unidade dentro de predio durante a partida: {res}"
+        assert res["p80Moved"] >= 6.0, f"bots travados (80% deveriam andar >=6u em 18s): {res}"
+        assert res["wallTest"] and res["wallTest"]["inside"] is False, f"colisao deixou atravessar a parede: {res}"
+        assert res["wallTest"]["gap"] > 0.5, f"personagem encostou/entrou na parede (gap {res['wallTest']['gap']}): {res}"
+
     # =========================================================================
-    # TIER 5: MOBILE PIVOT — PV1.6 + PV2.6 formais (docs/PIVOT_MOBILE.md)
+    # TIER 5: MOBILE PIVOT - PV1.6 + PV2.6 formais (docs/PIVOT_MOBILE.md)
     # Toque REAL via Input.dispatchTouchEvent; emulacao iPhone 844x390.
     # =========================================================================
 
@@ -1645,6 +1716,7 @@ class E2ETestRunner:
             const r = document.getElementById('tbtn-atk').getBoundingClientRect();
             const p = window.units.find(u => u.isPlayer);
             p.cds.atk = 0;
+            p.animTimer = 0; p.hitstun = 0; // AUDIT-REVIEW P2-7: locks não podem comer o ATK do teste
             return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         })()""")
         await self._t5_touch("touchStart", c["x"], c["y"])
@@ -1718,7 +1790,9 @@ class E2ETestRunner:
         assert res["zoneR"] == 65 and res["zoneMin"] == 6, f"zona deveria nascer 65->min 6: {res}"
         assert res["chests"] == 12, f"layout deveria ter 12 baus: {res}"
         assert res["hud"] not in ("none", ""), f"HUD BR deveria estar visivel: {res}"
-        assert res["arena"] and str(res["arena"]).endswith("sa00z.mobile.json"), f"BR mobile deveria usar variante da vila: {res}"
+        # O mapa da vila agora E o build LOD2 (61k tris) para desktop e mobile;
+        # nao existe mais uma variante .mobile.json separada.
+        assert res["arena"] and (str(res["arena"]).endswith("sa00z.json") or str(res["arena"]).endswith("sa00z.mobile.json")), f"BR mobile deveria usar o mapa da vila: {res}"
         await self.cdp.eval_js("window.__matchState.br.zoneTimer = 0.01")
         await asyncio.sleep(0.4)
         z = await self.cdp.eval_js("({ phase: window.__matchState.br.phase, r: window.__matchState.br.zoneR })")
@@ -1859,6 +1933,7 @@ async def run_suite():
     await runner.run_test("T4_S08", "W-MENU: Draft Timer Auto-Lock (bots + reveal)", "Tier 4", runner.test_s08_draft_timer_autolock)
     await runner.run_test("T4_S09", "W-PROG: XP/RYO/missoes diarias persistem na partida", "Tier 4", runner.test_s09_progressao_persiste)
     await runner.run_test("T4_S10", "W-PROG: missoes diarias renovam na virada de dia", "Tier 4", runner.test_s10_missoes_virada_de_dia)
+    await runner.run_test("T4_S11", "BR na vila: colisao com casas + bots contornam predios", "Tier 4", runner.test_s11_konoha_navigation)
 
     # -------------------------------------------------------------------------
     # Tier 5 Tests — Mobile Pivot formal (PV1.6 + PV2.6)
