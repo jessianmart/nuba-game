@@ -8517,7 +8517,9 @@ async function startBRMatch(CFG, playerHero, others) {
   renderTopTeamPortraits();
   // Zona 結界 — cilindro translúcido (roxo chakra), escala = raio atual
   const zoneGeo = new THREE.CylinderGeometry(1, 1, 40, 64, 1, true);
-  const zoneMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+  // BackSide: a parede da zona so aparece de dentro do circulo. Vista de fora
+  // (espectador/camera na borda) ela tingia a vila inteira de roxo.
+  const zoneMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.22, side: THREE.BackSide, depthWrite: false });
   brState.zoneMesh = new THREE.Mesh(zoneGeo, zoneMat);
   brState.zoneMesh.scale.set(brState.zoneR, 1, brState.zoneR);
   brState.zoneMesh.position.set(brState.center.x, 18, brState.center.z);
