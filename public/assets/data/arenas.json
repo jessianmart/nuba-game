@@ -39,9 +39,9 @@
    "label": "Vila Oculta da Folha (Konoha)",
    "short": "Vila",
    "shape": "box",
-   "radius": 200,
-   "cameraLimit": 206,
-   "playerLimit": 208,
+   "radius": 235,
+   "cameraLimit": 236,
+   "playerLimit": 238,
    "sanctuaryBlue": {
     "x": -40,
     "z": -30
@@ -51,10 +51,10 @@
     "z": 30
    },
    "bounds": {
-    "minX": -200,
-    "maxX": 200,
-    "minZ": -200,
-    "maxZ": 200
+    "minX": -235,
+    "maxX": 235,
+    "minZ": -235,
+    "maxZ": 235
    },
    "lighting": {
     "ambient": "0xffffff",
@@ -69,7 +69,10 @@
    "verts": 106849,
    "tris": 61495,
    "meshes": 173,
-   "apkSource": "assets/data/sim/stage2.awb -> sa00a..sa00w lod2 (MAPKonohaAct)"
+   "apkSource": "assets/data/sim/stage2.awb -> sa00a..sa00w lod2 (MAPKonohaAct)",
+   "sky": "0x4fb4e4",
+   "fogColor": "0x9fd4ec",
+   "fogDensity": 0.0014
   },
   {
    "id": "sd03b",

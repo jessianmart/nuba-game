@@ -825,6 +825,7 @@ const JUICE = {
   slowTimer: 0,    // seconds remaining of the slow-mo window
   trauma: 0,       // camera shake energy 0..1 (linear decay)
   fovPunch: 0,     // cinematic zoom-in punch (degrees, fast decay)
+  camFovBoost: 0,  // alargamento do fov quando a 3a pessoa encosta na parede
   t: 0,            // juice clock in real time (drives shake noise)
   enabled: true    // W1.2: master gate da página de Ajustes
 };
@@ -869,7 +870,9 @@ function updateJuice(dt) {
   JUICE.fovPunch = Math.max(0, JUICE.fovPunch - dt * 30);
   // Cinematic zoom punch (48 = native PerspectiveCamera fov); W-SKL+ CINE
   // cut de ult contribui até 6 graus (autorrestaura: blend -> 0 = base)
-  const fov = 48 - JUICE.fovPunch - ultCineBlend() * 6;
+  // camFovBoost: alarga o fov quando a camera 3a pessoa encosta na parede, para
+  // o personagem nao ocupar o quadro inteiro no espaco apertado.
+  const fov = 48 + (JUICE.camFovBoost || 0) - JUICE.fovPunch - ultCineBlend() * 6;
   if (camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -2116,6 +2119,19 @@ async function applyArena(arenaId, opts = {}) {
     bounds: entry.bounds || null,
     lighting: entry.lighting || null
   });
+
+  // Ceu/atmosfera por arena. A vila da Folha e de dia no APK (a textura de ceu
+  // do stage da #23b0ea no topo e #69d0f3 no horizonte); as arenas Storm usam a
+  // noite azul-marinho padrao. Sem `sky`, volta ao padrao.
+  const _skyHex = entry.sky !== undefined ? Number(entry.sky) : 0x0c1626;
+  const _fogHex = entry.fogColor !== undefined ? Number(entry.fogColor) : _skyHex;
+  if (scene.background && scene.background.isColor) scene.background.set(_skyHex);
+  if (scene.fog) {
+    scene.fog.color.set(_fogHex);
+    if (scene.fog.density !== undefined) {
+      scene.fog.density = entry.fogDensity !== undefined ? Number(entry.fogDensity) : 0.0016;
+    }
+  }
 
   // Dynamically adjust lighting (indoor vs outdoor)
   if (entry.lighting) {
@@ -7405,28 +7421,48 @@ function resolveArenaCollision(fromX, fromZ, toX, toZ) {
   return slideX || slideZ || { x: fromX, z: fromZ };
 }
 
-// Retorna 1 (livre) ou a fracao da distancia jogador->camera antes do obstaculo.
 // Hooks de validacao (E2E): colisao/oclusao do mapa da vila
 window.__arenaSolidAt = (x, z, r) => arenaSolidAt(x, z, r);
 window.__resolveArenaCollision = (ax, az, bx, bz) => resolveArenaCollision(ax, az, bx, bz);
 
+// Rede de seguranca: garante um ALVO livre para a camera (o lerp se encarrega do
+// resto). Feito no alvo, e nao na posicao interpolada, para nao travar a camera
+// colada no jogador quando o alvo livre esta do outro lado de uma parede fina.
+function clampCameraTarget(px, pz, tx, tz, minScale) {
+  if (!ARENA || !ARENA.occluders) return { x: tx, z: tz, s: 1 };
+  const dx = tx - px, dz = tz - pz;
+  let s = 1;
+  while (s > minScale) {
+    if (!arenaSolidAt(px + dx * s, pz + dz * s, 0.3)) break;
+    s -= 0.04;
+  }
+  return { x: px + dx * s, z: pz + dz * s, s };
+}
+
+// Retorna 1 (livre) ou a fracao da distancia jogador->camera antes do obstaculo.
 function cameraOcclusionScale(px, pz, tx, tz) {
   const g = ARENA && ARENA.occluders;
   if (!g) return 1;
   const dx = tx - px, dz = tz - pz;
   const dist = Math.hypot(dx, dz);
-  if (dist < 6) return 1;
-  const step = Math.max(1.5, g.cell * 0.75);
+  if (dist < 1.6) return 1;
+  const step = Math.max(0.8, g.cell * 0.4);
   const steps = Math.ceil(dist / step);
+  let scale = 1;
   for (let i = 1; i <= steps; i++) {
     const d = i * step;
-    if (d < 4) continue; // ignora o corpo do proprio jogador
+    if (d < 1.2) continue; // ignora o corpo do proprio jogador
     const t = Math.min(1, d / dist);
     if (arenaBlockedAt(px + dx * t, pz + dz * t)) {
-      return Math.max(0.16, (d - step) / dist);
+      scale = Math.max(0.12, (d - step) / dist);
+      break;
     }
   }
-  return 1;
+  // Garante que a camera nao pare DENTRO da parede (jogador encostado nela,
+  // parede fina entre duas amostras): recua ate a posicao livre.
+  let s = scale;
+  while (s > 0.12 && arenaSolidAt(px + dx * s, pz + dz * s, 0.25)) s -= 0.06;
+  return s;
 }
 
 function updateCameraAndHUD() {
@@ -7447,11 +7483,12 @@ function updateCameraAndHUD() {
       _pill.classList.toggle('fps-low', _fps < 30);
     }
   }
-  if (cameraMode === 'cinematic' || cameraMode === 'free') return;
+  if (cameraMode === 'cinematic' || cameraMode === 'free') { JUICE.camFovBoost = 0; return; }
   const player = units.find(u => u.isPlayer);
   if (!player) return;
 
   if (cameraMode === 'moba') {
+    JUICE.camFovBoost = 0;
     const targetCamPos = new THREE.Vector3(player.x, 30, player.z + 25); // AUDIT-VIS: MOBA mais perto (38/32 → efeitos ilegíveis de cima)
     targetCamPos.x = clampCamera(targetCamPos.x); targetCamPos.z = clampCamera(targetCamPos.z); targetCamPos.y = Math.max(2.2, targetCamPos.y); // AUDIT-REVIEW P3: MOBA clampado à arena (player na borda não projeta a câmera p/ fora)
     // Oclusao: se ha predio entre o jogador e a camera, aproxima (visao quase de cima)
@@ -7502,15 +7539,18 @@ function updateCameraAndHUD() {
       targetZ = player.z + (targetZ - player.z) * pushFactor;
     }
 
-    // 3b. Oclusao por predio (mapa da vila): puxa a camera para frente da parede
-    const occTp = cameraOcclusionScale(player.x, player.z, targetX, targetZ);
-    if (occTp < 1) {
-      targetX = player.x + (targetX - player.x) * occTp;
-      targetZ = player.z + (targetZ - player.z) * occTp;
-      targetY = 3.2 + (targetY - 3.2) * Math.max(0.35, occTp);
-    }
+    // 3b. Oclusao por predio (mapa da vila): puxa a camera para frente da parede.
+    // Piso de 20% (~3 m): fica atras do ombro sem entrar no modelo do jogador.
+    let occTp = cameraOcclusionScale(player.x, player.z, targetX, targetZ);
+    const ct = clampCameraTarget(player.x, player.z, targetX, targetZ, Math.max(0.2, occTp));
+    occTp = ct.s;
+    targetX = ct.x;
+    targetZ = ct.z;
+    if (occTp < 1) targetY = 3.2 + (targetY - 3.2) * occTp;
+    JUICE.camFovBoost = 22 * (1 - occTp) * (1 - occTp);
 
     // 4. Smooth camera follow with damping/lerp so fast turning does not cause visual glitches or inverted normals
+    window.__tpTarget = { x: targetX, y: targetY, z: targetZ, occ: occTp };
     camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), 0.12);
 
     // Enforce safety clamping on actual position
@@ -7531,10 +7571,11 @@ function updateCameraAndHUD() {
     }
     camera.position.y = Math.min(ARENA.cameraMaxY || 100, Math.max(2.2, camera.position.y));
 
+    const lookAhead = Math.max(1.0, 6 * occTp);
     const lookTarget = new THREE.Vector3(
-      player.x + Math.sin(tpCamYaw) * 6,
-      2.8,
-      player.z + Math.cos(tpCamYaw) * 6
+      player.x + Math.sin(tpCamYaw) * lookAhead,
+      1.9,
+      player.z + Math.cos(tpCamYaw) * lookAhead
     );
     if (camera.position.distanceToSquared(lookTarget) > 0.01) {
       camera.lookAt(lookTarget);
@@ -7919,7 +7960,7 @@ async function init() {
     fetch('assets/data/animations.json?v=10').then(r => r.json()).catch(() => ({})),
     fetch('assets/skills/skill_vfx.json?v=10').then(r => r.json()).catch(() => ({})),
     // PV-B.1: stage_3d.json (7,29 MB) saiu do boot — o mapa da arena e a fonte da verdade
-    fetch('assets/data/arenas.json?v=9').then(r => r.json()).catch(() => null)
+    fetch('assets/data/arenas.json?v=10').then(r => r.json()).catch(() => null)
   ]);
 
   rosterMeta = (metaRes && metaRes.roster) || []; // P0: boot nunca morre por roster falho
@@ -8393,7 +8434,7 @@ function cleanupBRVisuals() {
 async function startBRMatch(CFG, playerHero, others) {
   let layout = null;
   try {
-    layout = await fetch('assets/data/br_vila_layout.json?v=10').then(r => r.json());
+    layout = await fetch('assets/data/br_vila_layout.json?v=11').then(r => r.json());
   } catch (e) { console.warn('[PV2] layout BR indisponivel — usando anel geometrico', e); }
   const ring = (layout && Array.isArray(layout.spawnRing) && layout.spawnRing.length >= CFG.players)
     ? layout.spawnRing : null;
